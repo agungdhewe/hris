@@ -203,6 +203,12 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
   - `ess` (`payslip`, `leave-permission`, `attendance`) menolak pengajuan/koreksi pada periode terkunci dan hanya menampilkan slip gaji yang sudah dirilis.
   - `openapi` (mis. integrasi bank/ERP/akuntansi) wajib membawa idempotency key per batch payroll agar pengiriman ulang tidak menyebabkan transfer atau jurnal ganda.
 
+### 4.6 Kebijakan Notifikasi & Email *(Disepakati)*
+- **Saluran utama**: *in-app notification* di `ess` & `hrms`.
+- **Email sekunder (*configurable hierarkis*: `tenant` → `company`)**: hanya diaktifkan per jenis event di `master-policy` (mis. aktivasi/reset password/MFA/login mencurigakan, reminder & eskalasi `OVERDUE` `P-06`, hasil akhir pengajuan, rilis slip gaji `P-16`, pengiriman eks-karyawan mode email `P-12`, dan pengumuman penting ber-*rate limit*).
+- **Privasi isi email**: dilarang memuat data sensitif (nominal gaji, NIK, NPWP, rekening, isi SP, KTP/KK, detail medis) di subject/isi email — gunakan ringkasan netral + *deep link* login. Untuk eks-karyawan mode email (`P-12`), lampiran PDF slip gaji wajib **terproteksi password**.
+- **Dampak lintas sub-project**: `hrms` menyimpan & memproses `notification_outbox` secara asinkron (detail teknis di [`GEMINI.md`](../GEMINI.md) bagian 4.5); `ess` menampilkan notifikasi & tujuan *deep link* terautentikasi.
+
 ---
 
 ## 5. Rencana & Skenario Testing per Modul (QA)

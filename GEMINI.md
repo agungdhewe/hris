@@ -174,11 +174,21 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 - **Concurrency Terpusat**: dilarang mengandalkan `synchronized` / *in-memory lock* untuk konsistensi lintas request; gunakan constraint DB, `Idempotency-Key`, `@Version`, serta PostgreSQL advisory lock / Redis distributed lock.
 - **Scheduled Job Terdistribusi**: semua job terjadwal (reminder/eskalasi SLA `P-06`, kedaluwarsa SP `P-10`, pencabutan akses pasca exit `P-12`, jadwal publish slip gaji `P-16`, dan migrasi *re-encrypt* `P-19`) wajib dilindungi ***distributed lock*** (mis. **ShedLock** berbasis PostgreSQL/Redis) agar tidak berjalan ganda di multi-instance.
 
+### 4.5 Kebijakan Notifikasi Email (Teknis) *(Disepakati)*
+- **Pengiriman asinkron via `notification_outbox`**: dilarang memanggil SMTP/provider email di dalam `@Transactional` DB. Event disimpan ke tabel outbox dalam transaksi bisnis, lalu diproses worker asinkron ber-***distributed lock*** dengan **idempotency** dan retry *exponential backoff* (`PENDING` → `SENT` / `FAILED`).
+- **Kredensial & *sender* runtime**: kredensial SMTP/provider API wajib dari **env runtime / Secret Manager** (bukan di Git/build). Nama pengirim & `reply-to` dapat dikonfigurasi per `tenant`/`company`.
+- **Keamanan isi email & token**: **dilarang** mencantumkan nominal gaji, NIK, NPWP, rekening, isi SP, KTP/KK, atau detail medis di subject/isi email — gunakan ringkasan netral + *deep link* terautentikasi. Lampiran PDF slip gaji khusus eks-karyawan mode email (`P-12`) wajib **terproteksi password**. Link aktivasi/reset password wajib sekali pakai, TTL pendek (**15–30 menit**), dan hanya hash token yang disimpan.
+
 ---
 
 ## 5. Observability, Testing Teknis, & Deployment
 
-- **Observability**: structured JSON logging dengan `correlation_id`/`trace_id`, health check endpoint terpisah (`/health/live`, `/health/ready` tanpa info sensitif), dan metrik dasar HTTP/DB/Redis/RustFS `[TBD / PERLU DISKUSI]`.
+- **Observability & Error Logging**:
+  - **Pisahkan log**: `audit_log` (bisnis/keamanan, *append-only* di PostgreSQL) ≠ *application/error log* (**structured JSON ke `stdout`/`stderr`**, bukan file di disk lokal instance, untuk dikumpulkan *log collector* seperti Loki/ELK/OpenSearch — stack collector `[TBD / PERLU DISKUSI]`).
+  - **Error operasional UI**: gunakan tabel/status terstruktur untuk kegagalan yang perlu ditindaklanjuti admin/HR (mis. `FAILED` di `notification_outbox` atau detail baris gagal *import payroll*), bukan menulis seluruh error `500` ke DB.
+  - **`correlation_id` end-to-end**: setiap request diberi `correlation_id` di MDC log dan diteruskan `ess` → `hrms` lewat header `X-Correlation-Id`. Pada error `5xx`, UI hanya menampilkan pesan ramah + `correlation_id` (tanpa stack trace/SQL mentah).
+  - **Level log & anti-bocor PII**: gunakan `ERROR` (`5xx`, gagal DB/Redis/RustFS/SMTP/job), `WARN` (gagal login berulang, `403`, konflik `Idempotency-Key`, *rate limit*), `INFO` (lifecycle, durasi batch). Dilarang mencatat password, session/cookie, token, secret, `NIK`/`NPWP`/rekening penuh, isi dokumen, atau nominal gaji (wajib *masking helper*).
+  - **Health & alerting**: sediakan `/health/live` dan `/health/ready` (tanpa info sensitif), metrik dasar HTTP/DB/Redis/RustFS, serta alerting tim teknis untuk lonjakan `5xx`, gagal job payroll/outbox, atau health check gagal `[TBD / PERLU DISKUSI]`.
 - **Testing Teknis**: unit test untuk domain logic (terutama perhitungan payroll, shift lintas hari, overlap, state machine), integration test dengan PostgreSQL/Redis/RustFS (mis. Testcontainers `[TBD / PERLU DISKUSI]`), dan verifikasi migration Flyway dari skema kosong.
 - **Konfigurasi Build & CI/CD**: struktur multi-module/multi-repo, containerization, dan pipeline CI/CD `[TBD / PERLU DISKUSI]`.
 
