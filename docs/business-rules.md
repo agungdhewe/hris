@@ -44,6 +44,7 @@ Satu sistem dirancang mendukung 4 skenario melalui pola **`tenant` → `company`
 - **Mutasi Lintas PT (*Group*)**: terminasi `employment` lama (tutup pajak/bukti potong) + buat `employment` baru di PT tujuan, dengan opsi *carry-over* masa kerja/sisa cuti.
 - **`ess` Multi-Employment Switcher**: bila `person` memiliki **>1 `employment` aktif** dalam 1 `tenant`, tampilkan *company/employment switcher* di `ess` (disembunyikan bila hanya 1).
 - **Status *Bench / Idle* (*Outsourcing*)**: bila `assignment` klien berakhir sementara kontrak aktif, status menjadi **`BENCH`** (gaji pokok jalan, tunjangan klien berhenti). Pindah klien di tengah bulan mendukung *split* rekap absensi/biaya per `work_company_id`.
+- **Multi-`site` & Pelaporan Pajak per `site`/Kota (Disepakati — `P-23`)**: 1 `company` mendukung banyak **`site`** (kantor pusat/cabang/toko/lokasi kerja, menyimpan `is_head_office`, kota, `timezone` IANA, dan referensi UMK bila relevan). Lokasi pelaporan pajak dipisahkan ke entitas **`tax_office`** (`kpp_code`, `kpp_name`, `npwp_branch`, **`nitku`**) sehingga beberapa `site` di 1 kota dapat berbagi 1 `tax_office`, sementara `site` di kota lain dapat melapor ke KPP berbeda dari Kantor Pusat (default mengikuti Kantor Pusat bila tidak di-override). Pemilih `site` disembunyikan di UI bila `company` hanya memiliki 1 `site`.
 
 ---
 
@@ -81,7 +82,7 @@ Satu sistem dirancang mendukung 4 skenario melalui pola **`tenant` → `company`
 1. `integration-gateway` — Autentikasi client eksternal, routing versi API, rate limit, dan logging integrasi.
 2. `data-contracts` — Spesifikasi kontrak data/DTO/event bersama yang disepakati dengan `hrms` & `ess`.
 3. `inbound-webhook` — Penerimaan event/callback dari sistem eksternal (dengan idempotency & signature verification).
-4. `outbound-sync` — Pengiriman event/data ke sistem eksternal (retry policy, dead-letter handling `[TBD / PERLU DISKUSI]`).
+4. `outbound-sync` — Pengiriman event/data ke sistem eksternal (retry *exponential backoff* → `DEAD_LETTER` + alert + *manual replay* — `P-18`).
 
 ---
 
@@ -234,6 +235,12 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
   - Proses generate/hitung ulang payroll, approval/lock, finalisasi/posting, dan penerbitan slip gaji wajib bersifat **idempotent** per kombinasi `(entitas/perusahaan, periode, jenis run/batch)` sehingga klik ganda atau retry sistem tidak pernah menghasilkan duplikasi transaksi gaji, duplikasi slip, atau duplikasi potongan.
   - **Rilis slip gaji (Disepakati — `P-16`)**: mode rilis slip ke `ess` **configurable hierarkis** (global `tenant` → override `company`/`pay_group`), default **Manual `PUBLISH` setelah `PAID`** (+ opsi jadwal rilis), dengan opsi otomatis saat `PAID`/`CLOSED`. **Hard rule**: slip dari payroll berstatus `DRAFT`/`CALCULATED`/`LOCKED` dilarang tampil di `ess`. Setiap aksi rilis/penarikan slip wajib idempotent & masuk audit log. Mendukung **export batch PDF privat di RustFS** untuk kebutuhan mode *Payroll Only* / tanpa `ess`.
   - **Rapel / koreksi pasca `PAID` (Disepakati — `P-17`)**: selisih setelah periode `PAID`/`CLOSED` wajib diproses lewat **`payroll_adjustment`** (menyimpan `reference_period`, komponen terkait, alasan wajib, otorisasi *configurable* seperti `P-08`, dan audit log) serta tampil sebagai **baris terpisah** di slip gaji. Default masuk **periode payroll berikutnya**, dengan opsi **`off-cycle / supplemental run`** untuk kasus mendesak. Perlakuan pajak/BPJS mengikuti atribut komponen asal (`P-15`).
+  - **Regulasi Pajak PPh 21 & Kategori Pegawai (Disepakati — `C-05`)**:
+    - **Januari–November (bukan masa pajak terakhir)**: wajib menggunakan skema **TER bulanan** (agregasi bruto bulanan: gaji, bonus, THR, lembur, dan `OFF_CYCLE`/rapel yang diterima di bulan tersebut ikut dijumlahkan sehingga persentase TER dapat ikut naik).
+    - **Desember / masa pajak terakhir (termasuk resign)**: hitung PPh 21 setahun dengan **tarif progresif Pasal 17 (5%–35%)** atas PKP (setelah dikurangi biaya jabatan/pensiun, iuran pensiun, zakat/sumbangan wajib melalui pemberi kerja, dan PTKP), lalu **dikurangi total PPh 21 yang sudah dipotong pada masa pajak sebelumnya (Januari–November)**.
+    - **Metode pajak**: wajib mendukung **`GROSS`**, **`NETT`**, **`GROSS_UP`**, dan **`MIX` (campuran per komponen/per karyawan)**.
+    - **Kategori pegawai khusus**: wajib mendukung kategori pajak selain pegawai tetap (daftar kategori detail v1 `[TBD / PERLU DISKUSI]` saat desain modul `payroll`).
+    - **Parameter ber-`effective_date` & isolasi class**: tabel tarif `TER A/B/C`, `PTKP`, lapisan Pasal 17, biaya jabatan, dan *cap* upah BPJS Kes/JP disimpan di DB ber-`effective_date` dan dihitung dalam class kalkulator pajak terpisah (`hris.hrms.payroll.tax` di [`GEMINI.md`](../GEMINI.md)). Saat `CALCULATED`/`LOCKED`, **`site_id` dan `tax_office_id` ikut di-*snapshot*** (`P-23`) agar pindah cabang/kota tidak mengubah histori pelaporan pajak; export pajak mendukung pengelompokan per `tax_office_id` (KPP/NITKU) maupun konsolidasi per `company`.
 - **Dampak lintas sub-project**:
   - `hrms` (`payroll`, `attendance`, `leave`, `compensation-benefit`, `mutation`, `exit-clearance`, `audit-versioning`) menjadi otoritas tunggal status periode dan kalkulasi payroll.
   - `ess` (`payslip`, `leave-permission`, `attendance`) menolak pengajuan/koreksi pada periode terkunci dan hanya menampilkan slip gaji yang sudah dirilis.

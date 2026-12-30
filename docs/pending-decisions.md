@@ -8,13 +8,11 @@
 
 ## 1. Item Terbuka / Ditunda ke Fase Berikutnya
 
-| ID | Topik | Ringkasan yang Perlu Dibahas | Status |
-| :--- | :--- | :--- | :--- |
-| **P-18** | Integrasi `openapi` | Prioritas sistem eksternal, autentikasi partner (OAuth2 / API key / mTLS), webhook signing, rate limit, dan *dead-letter handling*. | **Ditunda (Fase 3 — `openapi`)** |
+*(Seluruh **23/23** keputusan awal proyek sudah **disepakati**.)*
 
 ---
 
-## 2. Arsip Keputusan yang Sudah Disepakati (`20/21`)
+## 2. Arsip Keputusan yang Sudah Disepakati (`23/23`)
 
 | ID | Topik | Keputusan Final | Lokasi Utama |
 | :--- | :--- | :--- | :--- |
@@ -35,6 +33,9 @@
 | P-15 | Komponen payroll & lembur | Master komponen dinamis + import/rekap untuk *Payroll Only*. Lembur satu pintu `overtime_entry` (`source`: `WORKFLOW` / `UPLOAD` / `MANUAL`), *feature toggle*, mode *hybrid* anti-duplikasi. | `business-rules.md` |
 | P-16 | Rilis slip gaji ke `ess` | *Configurable hierarkis*, default **Manual `PUBLISH` setelah `PAID`** (+ jadwal rilis; opsi otomatis). Dilarang tampil saat `DRAFT`/`CALCULATED`/`LOCKED`. Idempotent + audit + export batch PDF privat di RustFS. | `business-rules.md` |
 | P-17 | Rapel / koreksi pasca `PAID` | Lewat `payroll_adjustment` (`reference_period`, komponen, alasan wajib, approver *configurable*, audit, baris terpisah di slip). Default periode berikutnya + opsi *off-cycle / supplemental run*. | `business-rules.md` |
+| P-18 | Integrasi `openapi` | **Cakupan v1 (semua wajib parameter `company_code` tervalidasi scope client)**: (1) `POST` inject absensi mesin eksternal (`sidik jari`/`face`), (2) `GET` list karyawan absen per `company_code`+`site_code`+`date`, (3) `GET` list karyawan resign per `company_code`+`date` (tanpa PII/gaji sensitif). Auth: **`OAuth2 Client Credentials`** (JWT 5–15 mnt, scope ketat) + **IP Allowlist *configurable*** (opsi mTLS). Webhook signing: **`HMAC-SHA256`** (`X-Timestamp` ±5 mnt + constant-time verify). Rate limit Redis *configurable* per `client_id`/endpoint (`429`). Transport: REST internal `openapi → hrms` (mTLS/signed JWT) + *outbox* PostgreSQL + ShedLock (*exponential backoff* → `DEAD_LETTER` + alert + *manual replay*). | `GEMINI.md`, `business-rules.md`, `contracts/openapi.yaml` |
 | P-19 | Keamanan RustFS & enkripsi PII | Hard floor: backend *streaming proxy* (opsional TTL 60–120 dtk), validasi *magic bytes*, batas 2/5/10 MB, object key UUID, masking, audit. *Configurable runtime*: ClamAV & AES-256-GCM + `key_version` + *blind index* HMAC (`NIK`/`NPWP`/rekening). | `GEMINI.md`, `enkripsi-data.md` |
 | P-20 | Default absensi & arah `IN`/`OUT` | *Configurable hierarkis*: IN 60 mnt sebelum, OUT 120 mnt setelah, telat 10 mnt, pulang cepat 0 mnt, koreksi lupa tap 3 hari kerja. `ess`: *smart default* `IN`/`OUT` + ganti arah eksplisit berkonfirmasi (`suggested_direction`, `is_direction_overridden`). | `business-rules.md` |
 | P-21 | Prioritas 4 skenario | Fokus UI & QA v1: **1 Perusahaan** (+ uji *Payroll Only*); skema siap *group* (1 atau >1 `employment`) & *outsourcing*. *Billing* outsourcing di luar v1. DB simpan UTC (`TIMESTAMPTZ`) + `timezone` IANA per `company`/lokasi. | `GEMINI.md`, `business-rules.md` |
+| P-22 | PPh 21 TER, metode pajak & isolasi class (`C-05`) | **TER wajib** untuk Jan–Nov (agregasi bruto bulanan termasuk bonus/THR/lembur/`OFF_CYCLE`); **Desember/masa terakhir**: Pasal 17 (5%–35%) atas PKP (dikurangi biaya jabatan/pensiun, iuran pensiun, zakat/sumbangan wajib via pemberi kerja, PTKP) dikurangi potongan Jan–Nov. Mendukung **`GROSS` / `NETT` / `GROSS_UP` / `MIX`** per karyawan/komponen + **kategori pegawai khusus**. Wajib diisolasi dalam **class tersendiri** (`hris.hrms.payroll.tax`) + tabel tarif ber-`effective_date`. | `GEMINI.md`, `business-rules.md` |
+| P-23 | Multi-`site` & `tax_office` (KPP/NITKU) | 1 `company` mendukung banyak **`site`** (kantor pusat/cabang/toko; `is_head_office`, kota, `timezone` IANA, UMK). Lokasi pelaporan pajak dipisahkan ke **`tax_office`** (`kpp_code`, `kpp_name`, `npwp_branch`, `nitku`); default mengikuti Kantor Pusat bila tidak di-override. Karyawan terikat ke `assignment.site_id`; saat payroll `CALCULATED`/`LOCKED`, `site_id` & `tax_office_id` di-*snapshot* agar pindah `site` tidak mengubah histori laporan. UI menyembunyikan picker `site` jika hanya 1. | `GEMINI.md`, `business-rules.md` |

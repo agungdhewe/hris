@@ -1,0 +1,361 @@
+openapi: 3.1.0
+info:
+  title: HRIS External Integration API (openapi)
+  version: 1.0.0
+  description: |
+    Kontrak API eksternal (Single Source of Truth) untuk gateway `openapi` HRIS (`P-18`).
+    Seluruh endpoint mewajibkan `OAuth2 Client Credentials` + scope ketat, parameter `company_code`
+    yang tervalidasi terhadap `tenant_id` & `allowed_company_ids` client, rate limiting Redis,
+    serta `Idempotency-Key` pada endpoint mutasi.
+servers:
+  - url: https://api.example.com/api/v1
+    description: Placeholder production gateway URL
+
+security:
+  - oauth2ClientCredentials: []
+
+paths:
+  /attendance/logs:
+    post:
+      operationId: injectAttendanceLog
+      summary: Inject data absensi dari mesin eksternal (sidik jari / face)
+      security:
+        - oauth2ClientCredentials: [attendance:write]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExternalAttendanceLogRequest'
+      responses:
+        '201':
+          description: Log absensi diterima dan diteruskan ke hrms
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalAttendanceLogResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /attendance/employees:
+    get:
+      operationId: listAttendedEmployees
+      summary: Daftar karyawan yang absen di perusahaan & site tertentu pada tanggal tertentu
+      security:
+        - oauth2ClientCredentials: [attendance:read]
+      parameters:
+        - name: company_code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: site_code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: true
+          description: Tanggal kerja shift (shift_work_date, format YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Daftar karyawan yang absen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendedEmployeePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /employees/resigned:
+    get:
+      operationId: listResignedEmployees
+      summary: Daftar karyawan yang resign/keluar di perusahaan tertentu pada tanggal tertentu
+      security:
+        - oauth2ClientCredentials: [exit:read]
+      parameters:
+        - name: company_code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: true
+          description: Tanggal terakhir kerja efektif (last_working_day, format YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+        - name: site_code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Daftar karyawan resign (tanpa nominal gaji, NIK, NPWP, atau dokumen sensitif)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResignedEmployeePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+components:
+  securitySchemes:
+    oauth2ClientCredentials:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://api.example.com/oauth2/token
+          scopes:
+            attendance:write: Inject log absensi dari mesin eksternal
+            attendance:read: Membaca daftar karyawan yang absen per company & site
+            exit:read: Membaca daftar karyawan resign per company
+
+  responses:
+    BadRequest:
+      description: Validasi input gagal
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Token tidak valid atau kedaluwarsa
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Scope tidak cukup, IP tidak diizinkan, atau company_code di luar akses client
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Konflik Idempotency-Key dengan payload berbeda atau periode terkunci
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Melebihi rate limit Redis
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ExternalAttendanceLogRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - company_code
+        - site_code
+        - device_id
+        - employee_code
+        - punched_at
+      properties:
+        company_code:
+          type: string
+        site_code:
+          type: string
+        device_id:
+          type: string
+        employee_code:
+          type: string
+        punched_at:
+          type: string
+          format: date-time
+          description: Timestamp ISO-8601 lengkap dengan offset zona waktu atau UTC (Z)
+        direction:
+          type: string
+          enum: [IN, OUT, BREAK_OUT, BREAK_IN]
+          description: Opsional; jika kosong akan dicocokkan oleh hrms berdasarkan shift aktif
+        verification_method:
+          type: string
+          enum: [FINGERPRINT, FACE, CARD, PIN, OTHER]
+
+    ExternalAttendanceLogResponse:
+      type: object
+      required:
+        - id
+        - company_code
+        - employee_code
+        - shift_work_date
+        - status
+        - correlation_id
+      properties:
+        id:
+          type: integer
+          format: int64
+        company_code:
+          type: string
+        employee_code:
+          type: string
+        shift_work_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [ACCEPTED, DUPLICATE]
+        correlation_id:
+          type: string
+
+    AttendedEmployeeItem:
+      type: object
+      properties:
+        company_code:
+          type: string
+        site_code:
+          type: string
+        employee_code:
+          type: string
+        full_name:
+          type: string
+        shift_work_date:
+          type: string
+          format: date
+        first_in_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_out_at:
+          type: string
+          format: date-time
+          nullable: true
+        attendance_status:
+          type: string
+
+    AttendedEmployeePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendedEmployeeItem'
+        page:
+          type: integer
+        size:
+          type: integer
+        total_elements:
+          type: integer
+          format: int64
+
+    ResignedEmployeeItem:
+      type: object
+      properties:
+        company_code:
+          type: string
+        site_code:
+          type: string
+          nullable: true
+        employee_code:
+          type: string
+        full_name:
+          type: string
+        last_working_day:
+          type: string
+          format: date
+        exit_type:
+          type: string
+          enum: [RESIGNATION, PKWT_END, TERMINATION, RETIREMENT, DECEASED]
+
+    ResignedEmployeePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResignedEmployeeItem'
+        page:
+          type: integer
+        size:
+          type: integer
+        total_elements:
+          type: integer
+          format: int64
+
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - correlation_id
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlation_id:
+          type: string

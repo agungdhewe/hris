@@ -44,9 +44,11 @@ Sistem dibagi menjadi **3 sub-project terpisah** dengan urutan prioritas berikut
     ├── business-rules.md      # Cakupan v1, daftar modul, template modul, aturan bisnis, & QA
     ├── pending-decisions.md             # Daftar keputusan yang ditunda untuk pembahasan tim (P-01 s.d. P-20)
     ├── hrms/
+    │   ├── database-schema.md # Ringkasan ERD & desain skema hrms (SQL Flyway = source of truth)
     │   ├── modules/           # Spesifikasi per modul hrms
     │   └── qa/                # Skenario testing per modul hrms
     └── ess/
+        ├── database-schema.md # Ringkasan ERD & desain skema ess (state UI lokal ringan)
         ├── modules/           # Spesifikasi per modul ess
         └── qa/                # Skenario testing per modul ess
 ```
