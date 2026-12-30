@@ -18,7 +18,10 @@
 Untuk setiap field sensitif yang mendukung enkripsi opsional, siapkan struktur berikut sejak awal:
 - `<field>_value` (`TEXT`): menyimpan plaintext (bila enkripsi nonaktif) **atau** Base64 ciphertext `AES-256-GCM` format `v<versi>:<iv>:<ciphertext+tag>`.
 - `<field>_key_version` (`VARCHAR(16)` NULL): `NULL` bila plaintext; mis. `v1`, `v2` bila terenkripsi.
-- `<field>_blind_index` (`CHAR(64)` NULL, terindeks): hash **HMAC-SHA256** (memakai kunci terpisah) dari nilai yang sudah dinormalisasi (mis. trim & hapus spasi/strip) untuk kebutuhan **cek duplikat / pencarian exact-match** tanpa mendekripsi seluruh tabel.
+- `<field>_blind_index` (`CHAR(64)` NULL, terindeks): hash **HMAC-SHA256** (memakai kunci terpisah) dari format **`tenant_id + ":" + field_name + ":" + normalized_value`** (trim & hapus spasi/strip) agar dua `tenant` berbeda dengan nilai identik **tidak** menghasilkan hash yang sama (`C-03`).
+- `<field>_blind_index_key_version` (`VARCHAR(16)` NULL): melacak versi kunci `FIELD_BLIND_INDEX_KEY_V*` agar mendukung rotasi kunci *blind index* dengan *dual-lookup*.
+
+> **Catatan Isolasi Kunci Multi-Tenant**: bila beberapa klien berbagi 1 instance, penggunaan 1 set kunci global tetap dipisahkan secara logis oleh `tenant_id` pada `blind_index`; untuk klien yang mewajibkan isolasi kriptografi penuh (*key-per-tenant*), gunakan envelope encryption / KMS data key per `tenant_id`.
 
 ---
 
@@ -35,6 +38,7 @@ FIELD_ENCRYPTION_ENABLED=true
 
 # Versi kunci aktif untuk penulisan data baru
 FIELD_ENCRYPTION_ACTIVE_KEY_VERSION=v1
+FIELD_BLIND_INDEX_ACTIVE_KEY_VERSION=v1
 
 # Master key AES-256 (32 byte, di-encode Base64) — dapat menyimpan lebih dari 1 versi untuk rotasi
 FIELD_ENCRYPTION_KEY_V1=<BASE64_32_BYTES>
@@ -42,6 +46,7 @@ FIELD_ENCRYPTION_KEY_V1=<BASE64_32_BYTES>
 
 # Kunci terpisah untuk blind index HMAC-SHA256 (32 byte, di-encode Base64)
 FIELD_BLIND_INDEX_KEY_V1=<BASE64_32_BYTES>
+# FIELD_BLIND_INDEX_KEY_V2=<BASE64_32_BYTES>
 
 # Opsional malware scan upload dokumen (ClamAV)
 MALWARE_SCAN_ENABLED=true
@@ -68,22 +73,25 @@ openssl rand -base64 32
 
 1. Pastikan variabel runtime di Langkah 3 sudah terpasang dan backup Langkah 4 selesai.
 2. Set `FIELD_ENCRYPTION_ENABLED=true` (atau flag konfigurasi `tenant` bila multi-tenant berbagi 1 instance).
-3. Jalankan smoke test:
-   - Simpan 1 data karyawan dummy dengan `NIK`.
-   - Verifikasi langsung di PostgreSQL bahwa kolom menyimpan prefix versi (mis. `v1:...`), bukan angka NIK mentah.
-   - Verifikasi di UI `hrms` bahwa data tampil ter-masking sesuai RBAC, dan cek duplikat NIK tetap bekerja lewat `blind_index`.
-4. Hapus data dummy.
+3. Jalankan verifikasi tanpa mengotori `audit_log` produksi (`L-03`):
+   - Lakukan smoke test simpan/baca/cek duplikat `NIK` di environment **staging** dengan konfigurasi kunci yang setara.
+   - Di **produksi**, gunakan *crypto self-test in-memory* saat startup/health check (uji encrypt → decrypt → blind index pada string sintetis di memori, tanpa menulis record karyawan dummy ke database produksi).
 
 ---
 
 ## 6. Rotasi Kunci Berkala (`v1` → `v2`)
 
-1. Buat kunci baru (`FIELD_ENCRYPTION_KEY_V2`).
-2. **Jangan hapus `FIELD_ENCRYPTION_KEY_V1` dulu.** Aplikasi harus bisa membaca `v1` dan `v2` secara bersamaan.
-3. Backup `v2` (sesuai Langkah 4).
-4. Ubah `FIELD_ENCRYPTION_ACTIVE_KEY_VERSION=v2` dan restart/rollout aplikasi → **seluruh penulisan baru otomatis memakai `v2`**.
-5. Jalankan job migrasi *re-encrypt* bertahap di background untuk mengubah baris `key_version = 'v1'` menjadi `'v2'` (idempotent, ber-batch kecil agar tidak mengunci tabel).
-6. Setelah verifikasi **0 baris** tersisa dengan `key_version = 'v1'`, baru arsipkan/cabut `v1` dari runtime (tetap simpan di arsip recovery selama backup DB lama masih ada dalam masa retensi).
+### A. Rotasi `FIELD_ENCRYPTION_KEY`
+1. Buat kunci baru (`FIELD_ENCRYPTION_KEY_V2`), **jangan hapus `V1` dulu** (aplikasi harus bisa membaca `v1` & `v2`).
+2. Backup `V2` (sesuai Langkah 4), ubah `FIELD_ENCRYPTION_ACTIVE_KEY_VERSION=v2`, lalu rollout aplikasi.
+3. Jalankan job migrasi *re-encrypt* bertahap (`key_version = 'v1'` → `'v2'`, idempotent, batch kecil).
+4. Setelah verifikasi **0 baris** tersisa di `'v1'`, arsipkan/cabut `V1` dari runtime (tetap simpan di arsip recovery selama backup DB lama masih dalam retensi).
+
+### B. Rotasi `FIELD_BLIND_INDEX_KEY` (`C-03`)
+1. Pasang `FIELD_BLIND_INDEX_KEY_V2` sambil mempertahankan `V1`, lalu aktifkan mode ***dual-lookup*** (cek duplikat/pencarian mencocokkan hash `v1` dan `v2`).
+2. Ubah `FIELD_BLIND_INDEX_ACTIVE_KEY_VERSION=v2` untuk penulisan baru.
+3. Jalankan job *re-hash* bertahap untuk memperbarui baris `blind_index_key_version = 'v1'` → `'v2'`.
+4. Setelah **0 baris** tersisa di `'v1'`, matikan *dual-lookup* dan arsipkan `V1`.
 
 ---
 
@@ -91,7 +99,10 @@ openssl rand -base64 32
 
 > **Jangan** dijadikan *toggle* bebas di UI HR. Lakukan hanya melalui prosedur admin terjadwal + backup DB sebelum eksekusi.
 
-- **Plaintext → Encrypted**: pasang kunci & set aktif → jalankan job *backfill/re-encrypt* untuk semua baris `key_version IS NULL` + isi `blind_index` → verifikasi jumlah baris sisa = `0`.
+- **Plaintext → Encrypted** *(wajib berurutan agar cek duplikat tidak bocor — `C-03`)*:
+  1. Pasang kunci, **mulai isi `blind_index`** untuk seluruh baris baru (dan jalankan job *backfill* `blind_index` untuk semua baris lama sampai **0 baris `NULL`**).
+  2. Baru aktifkan pencarian/cek duplikat berbasis `blind_index` dan jalankan job *re-encrypt* untuk seluruh baris `key_version IS NULL` → `v1`.
+  3. Verifikasi **0 baris** tersisa tanpa `key_version`.
 - **Encrypted → Plaintext** *(hanya jika kebijakan klien resmi meminta)*: wajib backup & persetujuan tertulis + audit log → jalankan job *decrypt* terotorisasi → set `FIELD_ENCRYPTION_ENABLED=false` → simpan kunci lama selama backup lama masih disimpan.
 
 ---

@@ -47,7 +47,7 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 | Bahasa Backend | **Java 25** | Manfaatkan fitur modern Java secara konsisten (lihat bagian 2.1). |
 | Framework Backend | **Spring Boot** | Versi minor/patch spesifik yang kompatibel penuh dengan Java 25 `[TBD / PERLU DISKUSI]`. |
 | Frontend | **Thymeleaf Shell (Hybrid) + HTML5, Vanilla CSS (responsive), Vanilla JS ES6+ Modular** | *Disepakati (pola 1-ke-1)*: Thymeleaf merender *shell* awal (`login`, `error`, `index`, CSRF meta, menu RBAC & *feature toggle*); seluruh konten menu menggunakan `<template data-tpl="...">` terpisah dari JS + `fetch()` JSON. Tanpa framework JS berat; mobile-first khusus `ess`. |
-| Database Relasional | **PostgreSQL 18** | Skema, isolasi multi-schema/multi-DB antar sub-project `[TBD / PERLU DISKUSI]`. |
+| Database Relasional | **PostgreSQL 18** | *Disepakati (`P-01`)*: 1 cluster PostgreSQL 18, schema `hrms` & `ess` terpisah dengan DB user *least-privilege* tanpa query lintas schema. |
 | Cache / Session / Lock | **Redis** | Session/token revocation, caching master data, rate limiting, dan/atau distributed lock (`[TBD / PERLU DISKUSI]`: peran pasti Redis vs DB lock). |
 | Object Storage | **RustFS** | Penyimpanan dokumen sensitif (KTP, KK, foto profil, dokumen SP, lampiran izin, slip gaji PDF, dll.). Kompatibilitas S3 API `[TBD / PERLU DISKUSI]`. |
 | Database Migration | **Flyway** | Semua perubahan skema wajib melalui file migration berversi; dilarang auto-DDL (`hibernate.ddl-auto=none` atau `validate`). |
@@ -56,7 +56,7 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 - Gunakan `record` untuk DTO, request/response payload, value object, dan event contract yang immutable.
 - Gunakan `sealed interface` / `sealed class` dengan pattern matching (`switch` expressions exhaustiveness) untuk state machine domain (status approval, tipe pengajuan, hasil kalkulasi payroll, dll.).
 - Gunakan **Virtual Threads** untuk workload I/O-bound (query DB, Redis, RustFS) bila kompatibel dengan pool koneksi & library yang dipilih (`[TBD / PERLU DISKUSI]`: konfigurasi sizing pool koneksi DB & pinning check).
-- Gunakan `java.time` (`Instant`, `LocalDate`, `LocalDateTime`, `ZonedDateTime`, `ZoneId`) secara ketat; simpan timestamp audit & transaksi dalam UTC (`TIMESTAMPTZ`), dan lakukan konversi zona waktu berdasarkan konfigurasi perusahaan/lokasi kerja (`[TBD / PERLU DISKUSI]`).
+- Gunakan `java.time` (`Instant`, `LocalDate`, `LocalDateTime`, `ZonedDateTime`, `ZoneId`) secara ketat; simpan timestamp audit & transaksi dalam UTC (`TIMESTAMPTZ`), dan lakukan konversi zona waktu berdasarkan `timezone` IANA per `company`/lokasi kerja (`P-21`).
 - Gunakan `BigDecimal` dengan skala & aturan pembulatan eksplisit untuk semua perhitungan nominal uang/payroll; dilarang memakai `float`/`double`.
 - Jaga *null type safety* pada kode Java (gunakan `Objects.requireNonNull(...)`, `Optional.ofNullable(...)`, atau `@NonNull`/`@Nullable` saat memanggil API Spring Data JPA seperti `save`, `findById`, `deleteById`, dan `existsById`).
 
@@ -77,7 +77,7 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
   - **Grid**: tanpa kolom aksi; akses **View/Detail** ditaruh sebagai hyperlink (`grid-view-link`) pada kolom nama/judul utama (opsional *row click*). Perataan kolom:
     - Kolom single **status (badge)**, **checkbox**, dan **integer/jumlah (`sum`/count)**: **rata tengah (`text-align: center`)**.
     - Kolom **desimal / uang**: **rata kanan (`text-align: right`)**, **tanpa simbol mata uang** di dalam sel (informasi mata uang cukup di header kolom bila diperlukan).
-  - **Dialog View**: tombol **Edit** & aksi workflow (**Approve**, **Return/Revisi**, **Reject**) di **bawah tengah** footer sesuai status & RBAC (`Approve` = *success*, `Edit` = *primary/secondary*, `Return` = *warning/outline*, `Reject` = *danger/outline*). **Return** & **Reject** wajib alasan/catatan untuk audit trail. Tutup lewat ikon `×`, `Esc`, atau klik *backdrop* (tanpa tombol Close di bawah kanan).
+  - **Dialog View**: tombol **Edit** & aksi workflow (**Approve**, **Minta Revisi** [`REQUEST_REVISION` → status `NEED_REVISION`], **Reject**) di **bawah tengah** footer sesuai status & RBAC (`Approve` = *success*, `Edit` = *primary/secondary*, `Minta Revisi` = *warning/outline*, `Reject` = *danger/outline*). **Minta Revisi** & **Reject** wajib alasan/catatan untuk audit trail. Tutup lewat ikon `×`, `Esc`, atau klik *backdrop* (tanpa tombol Close di bawah kanan).
   - **Dialog Edit**: **Edit** mengganti modal aktif tanpa kedipan *backdrop* (hormati `prefers-reduced-motion`). Tombol **Hapus** di kiri bawah (wajib konfirmasi; disembunyikan saat *Create* / tanpa izin); **Batal** & **Simpan** di kanan bawah. Saat **Simpan**: disable + indikator *"Menyimpan..."* → simpan ke server → refresh grid → tutup dialog (jika error `400`/`409`, tetap buka & tampilkan error). Proteksi form *dirty* saat keluar/*backdrop*.
   - **Filter Collapsible & Paginasi Mobile**: panel filter default terlipat dengan badge jumlah filter aktif; paginasi mobile (`< 768px`) ringkas 1 baris (`rows/page`, rentang kompak, `<` / `>`).
   - **Master Bervolume Besar**: dilarang memakai `<select>` biasa tanpa pencarian untuk `Employee`, `Company/Client`, `Unit`, `Position`, `Shift`, `PayGroup`, dan `PayrollComponent`; wajib gunakan ***searchable combobox***.
@@ -110,6 +110,8 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 
 ### 3.1 Autentikasi & Otorisasi (Auth / RBAC)
 - **Standar autentikasi (Disepakati — `P-02`)**: **stateful session di Redis** dengan cookie `HttpOnly` + `Secure` + `SameSite=Lax/Strict` (memungkinkan *instant revocation* saat terminasi/insiden & mengurangi risiko pencurian token via XSS), namespace session & idle timeout terpisah untuk `hrms` (lebih ketat) dan `ess`, serta **MFA wajib** untuk role berprivilese tinggi (`HR Admin`, `Payroll Officer`, `System Admin`).
+- **Komunikasi internal `ess` → `hrms` & *instant revocation* lintas namespace (`C-01`)**: panggilan internal `ess → hrms` wajib terautentikasi via **mTLS** atau **signed short-lived internal JWT (30–60 detik)** yang memuat `sub`, `tenant_id`, `session_id`, `roles`, dan `X-Correlation-Id` (dilarang mempercayai header identitas polos). Simpan index sekunder `user_sessions:{tenantId}:{userId}` di Redis agar terminasi mendadak di `hrms` langsung mencabut seluruh session aktif user di namespace `hrms` maupun `ess`.
+- **Defense-in-Depth Multi-Tenant & Scoping (`C-02`)**: selain filter aplikasi, terapkan **PostgreSQL Row-Level Security (RLS)** berbasis `SET LOCAL app.tenant_id` per transaksi (khususnya melindungi PK sequential `BIGINT` dari kebocoran lintas `tenant`). Pisahkan secara tegas scope RBAC **`employer_company_id`** (HR/Payroll/SP) vs **`work_company_id`** (operasional/`CLIENT_SUPERVISOR` pada *outsourcing*, tanpa akses gaji/SP/dokumen pribadi). Rekening bank payroll melekat pada `employment` (bukan tunggal di `person`).
 - Terapkan **RBAC** berbasis least privilege dan **data scoping** di sisi server (karyawan hanya dapat mengakses data miliknya; atasan hanya bawahan sesuai struktur organisasi/delegasi aktif; HR/Payroll sesuai cakupan peran & unit/entitas).
 - Semua endpoint selain allowlist publik eksplisit wajib terautentikasi (**deny by default**).
 - Validasi otorisasi wajib dilakukan di backend untuk setiap request (mencegah IDOR/BOLA); jangan pernah mempercayai `employeeId`/`companyId` dari client tanpa verifikasi terhadap konteks sesi.
@@ -132,14 +134,14 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 ### 3.4 Isolasi Akses File & Dokumen Sensitif (RustFS)
 - Semua dokumen sensitif (KTP, KK, NPWP, kontrak, SP, foto profil, lampiran medis/izin, slip gaji) disimpan di **bucket privat** RustFS (tidak pernah public read).
 - Gunakan **object key acak/non-guessable** (mis. UUID + prefix kategori/tenant), **jangan** gunakan NIK, nama file asli, atau path yang memuat PII langsung.
-- Akses download/preview wajib melalui otorisasi backend: **streaming proxy terotorisasi** sebagai default (disepakati — `P-19`), atau pre-signed URL berumur pendek (**TTL 60–120 detik** bila diperlukan).
+- Akses download/preview wajib melalui otorisasi backend: **streaming proxy terotorisasi** sebagai default (disepakati — `P-19`), atau pre-signed URL berumur pendek (**TTL 60–120 detik** bila diperlukan). Respons proxy wajib menyertakan header anti-XSS/MIME-sniffing: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, dan `Content-Disposition: attachment` untuk file non-preview aman (`H-07`).
 - Batas ukuran & validasi upload default (*configurable*): foto profil **maks 2 MB** (`jpg/jpeg/png/webp`), dokumen **maks 5 MB** (`pdf/jpg/jpeg/png`), batch import payroll **maks 10 MB** (`csv/xlsx`), dengan verifikasi **magic bytes/MIME aktual**.
-- Malware scan (mis. **ClamAV**) & enkripsi level kolom PII (`NIK`, `NPWP`, `nomor rekening` — **AES-256-GCM + `key_version` + *blind index* HMAC**) bersifat **configurable saat runtime** (bukan saat build) sesuai kebijakan klien. Lihat panduan operasional di [`docs/enkripsi-data.md`](docs/enkripsi-data.md).
+- Malware scan (mis. **ClamAV**) disarankan berjalan asinkron via status **`PENDING_SCAN → CLEAN / INFECTED`** (download diblokir sampai `CLEAN`) & enkripsi level kolom PII (`NIK`, `NPWP`, `nomor rekening` — **AES-256-GCM + `key_version` + *blind index* HMAC ber-`tenant_id`**) bersifat **configurable saat runtime** (bukan saat build) sesuai kebijakan klien. Lihat panduan operasional di [`docs/enkripsi-data.md`](docs/enkripsi-data.md).
 
 ### 3.5 Audit Trail & Logging
-- Catat setiap aksi sensitif dan perubahan data kritikal: autentikasi/gagal login, perubahan RBAC, mutasi data karyawan, SP, mutasi jabatan, approval/delegasi, akses/download dokumen sensitif, perubahan master kebijakan, dan seluruh siklus payroll (draft, lock, posting, reopen).
-- Minimum atribut audit log: `event_id`, `timestamp` (UTC), `actor_id`, `actor_role`, `impersonator_or_delegate_id` (bila ada), `action`, `entity_type`, `entity_id`, `before_snapshot`/`diff` (dengan masking PII sensitif), `reason`, `ip_address`, `user_agent`, `correlation_id`.
-- Audit log bersifat **append-only** (tidak dapat diubah atau dihapus lewat aplikasi normal).
+- Catat setiap aksi sensitif dan perubahan data kritikal: autentikasi/gagal login, perubahan RBAC, mutasi data karyawan, SP, mutasi jabatan, approval/delegasi, akses/download dokumen sensitif, ***unmask* PII (`NIK`/`NPWP`/rekening/gaji)**, ***bulk export* CSV/Excel** (`H-07`), perubahan master kebijakan, dan seluruh siklus payroll (draft, lock, posting, reopen).
+- Minimum atribut audit log: `event_id`, `tenant_id`, `company_id`, `timestamp` (UTC), `actor_id`, `actor_role`, `impersonator_or_delegate_id` (bila ada), `action`, `entity_type`, `entity_id`, `before_snapshot`/`diff` (dengan masking PII sensitif), `reason`, `ip_address`, `user_agent`, `correlation_id`.
+- Audit log bersifat **append-only** — wajib ditegakkan di level database (role aplikasi hanya memiliki privilege `INSERT`/`SELECT` + trigger PostgreSQL penolak `UPDATE`/`DELETE`).
 - Dilarang mencatat password, token, secret, API key, isi dokumen, atau data PII penuh (KTP/rekening) ke application log.
 
 ### 3.6 Manajemen Secret
@@ -166,7 +168,7 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 ### 4.3 Mekanisme Lock Period (Teknis)
 - Status periode (mis. absensi/payroll) wajib divalidasi di **backend service layer** dan diperkuat dengan guard/constraint pada operasi batch.
 - Setelah periode berstatus `LOCKED` atau `CLOSED`, seluruh mutasi yang memengaruhi tanggal dalam periode tersebut (koreksi absensi, approval retroaktif, perubahan komponen payroll, mutasi efektif mundur) wajib ditolak secara deterministik kecuali melalui alur reopen resmi berotorisasi dan tercatat di audit log (detail bisnis di [`docs/business-rules.md`](docs/business-rules.md)).
-- Untuk menghindari race condition saat proses lock/generate payroll berjalan, gunakan lock eksklusif per `(company_id/entitas, period_id)` (advisory lock PostgreSQL atau Redis distributed lock — pilihan akhir `[TBD / PERLU DISKUSI]`).
+- Untuk menghindari race condition saat proses lock/generate payroll berjalan (`C-04`), pisahkan entitas **`payroll_period`** dan **`payroll_run`**, gunakan lock terkoordinasi (**PostgreSQL row lock** `SELECT ... FOR SHARE` pada mutasi harian vs `SELECT ... FOR UPDATE` saat `LOCK`, atau advisory lock shared/exclusive per `(company_id, period_id)`), dan simpan ***immutable calculation snapshot*** (gaji, PTKP, tarif pajak/BPJS, hari kerja, komponen) saat `CALCULATED`/`LOCKED` agar perubahan master data tidak mengubah histori payroll.
 
 ### 4.4 Kesiapan Horizontal Scaling
 - **Stateless Application Tier**: dilarang menyimpan session, cache penting, file upload, atau antrean kerja hanya di memori instance (*in-memory*) maupun disk lokal agar aman berjalan multi-instance di balik load balancer.
@@ -190,7 +192,7 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
   - **Level log & anti-bocor PII**: gunakan `ERROR` (`5xx`, gagal DB/Redis/RustFS/SMTP/job), `WARN` (gagal login berulang, `403`, konflik `Idempotency-Key`, *rate limit*), `INFO` (lifecycle, durasi batch). Dilarang mencatat password, session/cookie, token, secret, `NIK`/`NPWP`/rekening penuh, isi dokumen, atau nominal gaji (wajib *masking helper*).
   - **Health & alerting**: sediakan `/health/live` dan `/health/ready` (tanpa info sensitif), metrik dasar HTTP/DB/Redis/RustFS, serta alerting tim teknis untuk lonjakan `5xx`, gagal job payroll/outbox, atau health check gagal `[TBD / PERLU DISKUSI]`.
 - **Testing Teknis**: unit test untuk domain logic (terutama perhitungan payroll, shift lintas hari, overlap, state machine), integration test dengan PostgreSQL/Redis/RustFS (mis. Testcontainers `[TBD / PERLU DISKUSI]`), dan verifikasi migration Flyway dari skema kosong.
-- **Konfigurasi Build & CI/CD**: struktur multi-module/multi-repo, containerization, dan pipeline CI/CD `[TBD / PERLU DISKUSI]`.
+- **Konfigurasi Build & CI/CD**: monorepo multi-module Gradle Groovy DSL (`contracts/`, `hrms/`, `ess/`, nanti `openapi/`); detail containerization dan pipeline CI/CD `[TBD / PERLU DISKUSI]`.
 
 ---
 

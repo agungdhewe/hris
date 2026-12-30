@@ -47,19 +47,19 @@ Satu sistem dirancang mendukung 4 skenario melalui pola **`tenant` → `company`
 2. `onboarding` — Onboarding checklist karyawan baru (tugas pra-masuk, verifikasi dokumen, penugasan aset/akses).
 3. `master-policy` — Master kalender kerja, hari libur, kebijakan perusahaan, aturan cuti, aturan absensi/toleransi, parameter payroll.
 4. `shift` — Definisi shift (termasuk shift lintas hari), jadwal kerja, penugasan shift & rotasi.
-5. `attendance` — Data absensi mentah & hasil rekonsiliasi (clock-in/out, keterlambatan, pulang cepat, lembur `[TBD / PERLU DISKUSI]`, koreksi absensi).
+5. `attendance` — Data absensi mentah & hasil rekonsiliasi (clock-in/out, keterlambatan, pulang cepat, lembur satu pintu `P-15`, koreksi absensi).
 6. `leave` — Manajemen cuti & izin, saldo/kuota cuti, accrual, carry-forward/expire `[TBD / PERLU DISKUSI]`.
 7. `career` — Riwayat karier, promosi, demosi, perubahan status kepegawaian.
 8. `mutation` — Mutasi unit/lokasi/jabatan/atasan dengan tanggal efektif.
-9. `disciplinary` — Surat Peringatan (SP1/SP2/SP3 atau skema perusahaan `[TBD / PERLU DISKUSI]`), masa berlaku, dan dampaknya.
+9. `disciplinary` — Surat Peringatan (skema level & dampak *configurable* `P-10`), masa berlaku, dan dampaknya.
 10. `exit-clearance` — Proses resign/terminasi, checklist clearance lintas departemen, pemblokiran penyelesaian/final payroll jika belum clear.
 11. `compensation-benefit` — Kompensasi & benefit dasar (gaji pokok, tunjangan tetap/tidak tetap, potongan dasar).
-12. `payroll` — Siklus payroll, kalkulasi, lock period, idempotency eksekusi, finalisasi, penerbitan slip gaji, penyesuaian/rapel `[TBD / PERLU DISKUSI]`.
+12. `payroll` — Siklus payroll, kalkulasi, lock period, idempotency eksekusi, finalisasi, penerbitan slip gaji (`P-16`), penyesuaian/rapel (`P-17`).
 13. `audit-versioning` — Audit log perubahan sensitif & riwayat versi data master/transaksi/kebijakan.
 
 ### 2.2 `ess`
 1. `leave-permission` — Pengajuan cuti & izin (termasuk izin telat & pulang cepat), lampiran, pembatalan/penarikan pengajuan.
-2. `approval` — Daftar & aksi approval (`approve`/`reject`/`request revision`), tracking SLA & riwayat.
+2. `approval` — Daftar & aksi approval (`Approve` / `Minta Revisi` [`REQUEST_REVISION` → status `NEED_REVISION`] / `Reject`), tracking SLA & riwayat.
 3. `approval-delegation` — Pengaturan delegasi approval sementara (periode aktif, cakupan tipe pengajuan, pembatalan).
 4. `attendance` — Absensi mandiri (clock-in/out, validasi lokasi/selfie/perangkat `[TBD / PERLU DISKUSI]`) dan riwayat harian.
 5. `leave-balance-summary` — Informasi saldo cuti & rekap kehadiran karyawan.
@@ -67,7 +67,7 @@ Satu sistem dirancang mendukung 4 skenario melalui pola **`tenant` → `company`
 7. `notification-announcement` — Notifikasi transaksi (status pengajuan, pengingat SLA, delegasi) & pengumuman perusahaan.
 
 ### 2.3 `openapi`
-> Catatan path: saat ini direktori `docs/hrms/{modules,qa}` dan `docs/ess/{modules,qa}` sudah tersedia; untuk `openapi` diusulkan mengikuti pola yang sama di `docs/openapi/{modules,qa}` `[TBD / PERLU DISKUSI]`.
+> Catatan path: mengikuti pola direktori yang sudah ada (`docs/hrms/{modules,qa}` dan `docs/ess/{modules,qa}`), fase `openapi` menggunakan `docs/openapi/{modules,qa}` (`L-02`).
 
 1. `integration-gateway` — Autentikasi client eksternal, routing versi API, rate limit, dan logging integrasi.
 2. `data-contracts` — Spesifikasi kontrak data/DTO/event bersama yang disepakati dengan `hrms` & `ess`.
@@ -105,10 +105,15 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
 - Validasi wajib, state machine/transisi status, serta pengecualian resmi.
 - Item belum final ditandai `[TBD / PERLU DISKUSI]`.
 
-## 4. Data Utama, Dokumen & Audit
+## 4. Data Utama, Dokumen, Penghapusan & Audit
 - Entitas bisnis utama & field sensitif/PII.
 - Dokumen terkait (disimpan di RustFS, jika ada) & aturan retensi.
-- Aksi yang wajib masuk audit log / versioning.
+- **Kebijakan penghapusan data** per entitas (beserta dampaknya ke file di RustFS dan batasan transaksi / periode `LOCKED`/`PAID`):
+  - `HARD_DELETE` — hanya untuk data sementara/`DRAFT` yang belum direferensikan transaksi lain.
+  - `SOFT_DELETE` — menyimpan `deleted_at`, `deleted_by`, dan `delete_reason` untuk kebutuhan pemulihan/audit.
+  - `NON_AKTIF` — untuk master yang sudah dipakai transaksi.
+  - `IMMUTABLE` — tidak boleh dihapus (mis. `audit_log`, payroll `PAID`/`CLOSED`, histori resmi).
+- Aksi yang wajib masuk audit log / versioning (termasuk alasan hapus/non-aktif).
 
 ## 5. Idempotency, Lock Period & Konkurensi
 - Operasi yang wajib idempotent dan kunci keunikannya.
@@ -132,6 +137,10 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
   - Setiap catatan kehadiran wajib terikat pada **tanggal kerja shift** (tanggal mulai shift / *shift work date*), bukan semata tanggal kalender timestamp clock-out.
   - **Konfigurasi toleransi & batas waktu (Disepakati — `P-20`)**: **configurable hierarkis** (global `tenant` → override `company`/`shift`) di `master-policy`. Nilai default awal: jendela clock-in **60 menit** sebelum shift, batas akhir clock-out **120 menit** setelah shift, toleransi telat **10 menit**, toleransi pulang cepat **0 menit**, dan batas pengajuan koreksi lupa tap **3 hari kerja** (tetap ditolak pada periode `LOCKED`/`CLOSED`).
   - **Smart default `IN` / `OUT` + explicit override (Disepakati — `P-20`)**: saat membuka absensi di `ess`, sistem menampilkan **rekomendasi arah default (`IN` atau `OUT`)** berdasarkan sesi `IN` terbuka & jadwal shift aktif beserta konteks singkat (mis. nama shift & jam `IN`). Jika tidak sesuai (terutama pada shift *irregular* / lintas hari atau lupa `OUT`), user dapat **mengganti arah secara eksplisit** melalui kontrol sekunder dengan **dialog konfirmasi singkat**. Backend `hrms` menyimpan `direction`, `suggested_direction`, serta flag `is_direction_overridden` (+ alasan opsional/wajib sesuai `master-policy`) untuk audit/rekonsiliasi dan tetap memakai `Idempotency-Key`.
+  - **Metode validasi absensi `ess` (`[TBD / PERLU DISKUSI]` — dirinci di modul `attendance`)**:
+    - **Geofencing**: mendukung assignment **1 lokasi**, **multi-lokasi**, atau **bebas/remote**, termasuk strategi mitigasi **Fake GPS** di browser mobile web.
+    - **Scan QR**: untuk absensi wajib di lokasi (mis. SPG toko), termasuk kebutuhan tampilan **layar QR / Kiosk Display** (*dynamic rotating QR token*) & opsi verifikasi berlapis.
+    - **Clock-IN/OUT Istirahat (`BREAK_OUT`/`BREAK_IN`)**: *configurable hierarkis* (`tenant` → `company` → `shift`) dengan mode **`NONE`** *(default)*, **`LOG_ONLY`** *(hanya histori/flag)*, **`DEDUCT_EXCESS`** *(potong kelebihan durasi istirahat)*, atau **`DEDUCT_ACTUAL`** *(jam bersih = `OUT - IN - istirahat`)*; termasuk *edge case* lupa `BREAK_IN`, istirahat >1×/shift, dan istirahat lintas tengah malam.
   - Pengajuan izin telat/pulang cepat/cuti pada shift lintas hari dihitung terhadap jadwal shift aktif dan kalender hari libur yang berlaku.
   - Kebijakan *grace period*, aturan perpindahan DST/multi-zona waktu (jika ada), dan aturan kerja di hari libur `[TBD / PERLU DISKUSI]`.
 - **Dampak lintas sub-project**:
@@ -188,9 +197,11 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
   - `openapi` dapat menerima/mengirim event status exit untuk menonaktifkan akun di sistem eksternal terkait `[TBD / PERLU DISKUSI]`.
 
 ### 4.5 Lock Period & Idempotency Payroll
-- **Lock Period**:
-  - Siklus payroll mengikuti tahapan status eksplisit (contoh: `OPEN` → `CUT_OFF` → `LOCKED` → `PAID/CLOSED`, dengan transisi resmi `[TBD / PERLU DISKUSI]`).
-  - Saat periode berstatus `LOCKED`/`CLOSED`, seluruh data sumber yang memengaruhi kalkulasi periode tersebut (absensi, izin/cuti, shift, lembur, komponen kompensasi, mutasi efektif dalam periode) **dikunci** dan tidak dapat dimutasi tanpa prosedur `REOPEN` resmi yang berotorisasi khusus dan tercatat lengkap di audit log.
+- **Lock Period (`payroll_period` vs `payroll_run` — `C-04`)**:
+  - Pisahkan tegas dua entitas agar `off-cycle / supplemental run` (`P-17`) dapat berjalan rapi:
+    - **`payroll_period`**: `OPEN` → `CUT_OFF` → `LOCKED` → `CLOSED`.
+    - **`payroll_run`** (`run_type`: `REGULAR` / `OFF_CYCLE`): `DRAFT` → `CALCULATED` → `LOCKED` → `PAID` → `CLOSED`.
+  - Saat periode berstatus `LOCKED`/`CLOSED`, seluruh data sumber yang memengaruhi kalkulasi periode tersebut (absensi, izin/cuti, shift, lembur, komponen kompensasi, mutasi efektif dalam periode) **dikunci** dan tidak dapat dimutasi tanpa prosedur `REOPEN` resmi (`P-08`) yang tercatat lengkap di audit log. Saat `CALCULATED`/`LOCKED`, backend menyimpan ***immutable calculation snapshot*** sehingga perubahan master data tidak mengubah histori payroll.
   - **Jadwal cutoff & tanggal bayar (Disepakati — `P-13`)**: **configurable hierarkis** (**aturan global `tenant` → override di `company` / `pay_group`**; jika tidak diatur di level `company`, otomatis mengikuti aturan global). Memisahkan `attendance_cutoff` dan `pay_period` (nilai default awal: bulanan, cutoff absensi tgl **20**, bayar tgl **25**; skema tetap siap untuk frekuensi mingguan/2-mingguan). Jika `pay_date` jatuh di hari libur/akhir pekan, default **dimajukan ke hari kerja sebelumnya** (configurable).
   - **Prorata & pembulatan (Disepakati — `P-14`)**: **configurable hierarkis** (global `tenant` → override `company`/`pay_group`). Prorata mendukung `WORKING_DAYS`, `CALENDAR_DAYS`, `FIXED_30_DAYS`, dan `FIXED_DIVISOR` (mis. 21/25), termasuk *split* segmen otomatis untuk perubahan gaji di tengah periode. Perhitungan menggunakan `BigDecimal` (presisi antara 4–6 desimal, `RoundingMode.HALF_UP`); pembulatan akhir default **0 desimal / Rupiah penuh (`HALF_UP`)** dengan opsi kelipatan (mis. Rp 100 / Rp 1.000).
   - **Komponen payroll & lembur satu pintu (Disepakati — `P-15`)**: gunakan **master komponen dinamis** (Pendapatan Tetap, Pendapatan Tidak Tetap/Variabel, Potongan Wajib/Regulasi seperti PPh 21 *gross/nett/gross-up* & BPJS Kes/TK, serta Potongan Lainnya) dengan dukungan **import/rekap** variabel untuk mode *Payroll Only*. Data lembur memakai satu kontrak **`overtime_entry`** dengan `source` = **`WORKFLOW` / `UPLOAD` / `MANUAL`** (*feature toggle* per `tenant`/`company`/`pay_group`); pada mode *hybrid*, konflik tanggal & karyawan sama wajib dicegah dari penjumlahan ganda atau *overwrite* diam-diam.
@@ -229,7 +240,7 @@ Setiap modul wajib memiliki file `docs/<sub-project>/qa/<kode-modul>-test.md` de
 | `mutation` | Mutasi unit/lokasi/atasan dengan tanggal efektif masa depan. | Mutasi retroaktif pada periode `LOCKED`. | Mutasi saat karyawan masih memiliki approval `PENDING` sebagai pemohon atau atasan. | Hanya HR berwenang; akses data karyawan lama/baru mengikuti cakupan unit pasca efektif. |
 | `disciplinary` | Terbitkan SP dengan masa berlaku & lampiran dokumen privat. | SP dengan tanggal selesai sebelum tanggal mulai / tanpa alasan. | SP aktif saat karyawan diajukan promosi/mutasi; SP kedaluwarsa otomatis tidak lagi aktif. | Hanya HR/pejabat berwenang yang dapat melihat isi & dokumen SP. |
 | `exit-clearance` | Buat exit clearance, lengkapi semua item departemen, tutup proses. | Tutup exit / final payroll saat masih ada item wajib belum clear. | Karyawan membatalkan resign; item clearance ditolak lalu diajukan ulang. | Departemen terkait hanya dapat menutup item miliknya; blokir override tanpa hak khusus. |
-| `compensation-benefit` | Atur gaji pokok & tunjangan/potongan dasar dengan tanggal efektif. | Nominal negatif / skala desimal tidak valid. | Perubahan gaji di tengah periode payroll (prorata `[TBD / PERLU DISKUSI]`). | Data kompensasi hanya dapat diakses Payroll/HR tertentu; diblokir untuk role umum. |
+| `compensation-benefit` | Atur gaji pokok & tunjangan/potongan dasar dengan tanggal efektif. | Nominal negatif / skala desimal tidak valid. | Perubahan gaji di tengah periode payroll (prorata & *split* segmen `P-14`). | Data kompensasi hanya dapat diakses Payroll/HR tertentu; diblokir untuk role umum. |
 | `payroll` | Generate payroll, lock period, finalisasi, terbitkan slip gaji. | Edit absensi/komponen saat periode `LOCKED`; jalankan generate dua kali tanpa beda batch. | Retry request saat timeout (idempotency); karyawan exit belum clear; pembulatan `BigDecimal`. | Hanya Payroll Officer dapat run/lock; reopen butuh otorisasi khusus + audit wajib. |
 | `audit-versioning` | Setiap aksi kritikal tercatat lengkap (aktor, timestamp UTC, diff termasking). | Upaya ubah/hapus audit log ditolak. | Aksi oleh delegasi approval menyimpan aktor aktual + pemberi delegasi. | Auditor hanya baca; secret/PII sensitif tidak bocor di log. |
 
@@ -242,7 +253,7 @@ Setiap modul wajib memiliki file `docs/<sub-project>/qa/<kode-modul>-test.md` de
 | `approval-delegation` | Atur delegasi approval untuk rentang tanggal & tipe tertentu. | Delegasi ke diri sendiri atau rentang tanggal tidak valid. | *Circular delegation* (`A → B → A`); delegasi berakhir saat masih ada item pending. | Hanya pemegang wewenang approval (atau admin berwenang) yang dapat mengatur delegasi. |
 | `attendance` | Clock-in/out dari mobile web responsive & lihat status hari ini. | Clock-in di luar ketentuan/perangkat tidak valid `[TBD / PERLU DISKUSI]`. | Shift lintas hari melewati tengah malam; request ganda saat jaringan tidak stabil. | Karyawan hanya dapat melihat & mencatat absensi miliknya sendiri. |
 | `leave-balance-summary` | Tampilkan saldo cuti & rekap kehadiran akurat sesuai `hrms`. | Manipulasi parameter `employeeId` untuk mengintip karyawan lain. | Tampilan saat pergantian periode/cutoff atau setelah pembatalan cuti. | Data scoped ketat ke akun login (IDOR protection). |
-| `payslip` | Lihat & unduh slip gaji periode yang sudah dirilis. | Akses slip gaji draft/belum rilis atau milik karyawan lain. | Akses slip pasca tanggal exit (`[TBD / PERLU DISKUSI]`); link unduhan kedaluwarsa. | Hanya pemilik slip (atau role berwenang sesuai kebijakan) yang dapat mengunduh. |
+| `payslip` | Lihat & unduh slip gaji periode yang sudah dirilis. | Akses slip gaji draft/belum rilis atau milik karyawan lain. | Akses slip pasca tanggal exit (*read-only* 90 hari / email PDF berpassword `P-12`); link unduhan kedaluwarsa. | Hanya pemilik slip (atau role berwenang sesuai kebijakan) yang dapat mengunduh. |
 | `notification-announcement` | Terima notifikasi status pengajuan, pengingat SLA, dan pengumuman. | Akses pengumuman yang bukan target unit/perannya. | Notifikasi duplikat saat retry event; status dibaca lintas perangkat. | Target penerima sesuai peran/unit; tidak membocorkan detail sensitif di notifikasi umum. |
 
 ### 5.3 Modul `openapi`
@@ -256,10 +267,8 @@ Setiap modul wajib memiliki file `docs/<sub-project>/qa/<kode-modul>-test.md` de
 
 ---
 
-## 6. Pertanyaan Klarifikasi Paling Krusial
+## 6. Pertanyaan Klarifikasi & Status Review
 
-Seluruh keputusan awal proyek (**`P-01` s.d. `P-17`**, **`P-19` s.d. `P-21`**) sudah **disepakati** dan diringkas di **[`docs/pending-decisions.md`](pending-decisions.md)**. Satu-satunya item yang sengaja ditunda adalah integrasi eksternal **`openapi` (`P-18`)** untuk fase berikutnya.
-- Mutasi/SP retroaktif & exit clearance (`P-08` s.d. `P-12`).
-- Siklus & aturan payroll v1 (`P-13` s.d. `P-17`).
-- Integrasi `openapi` fase berikutnya & keamanan dokumen RustFS (`P-18`, `P-19`).
-- Nilai default konfigurasi toleransi & lupa tap absensi (`P-20`).
+Seluruh keputusan awal proyek (**`P-01` s.d. `P-17`**, **`P-19` s.d. `P-21`**) sudah **disepakati** dan diringkas di **[`docs/pending-decisions.md`](pending-decisions.md)**; **`P-18`** (`openapi`) ditunda ke fase berikutnya.
+
+Temuan review kritis lintas dokumen (item bisnis & teknis lanjutan sebelum desain Flyway `V1`, seperti PPh 21 TER/gap cutoff `C-05`, aturan saldo `leave` `H-02`, edge case absensi `H-03`, scope schema `ess` `H-04`, detail approval `H-05`, dan detail 4 skenario `H-06`) dicatat di **[`docs/review-business-rules.md`](review-business-rules.md)** untuk diselesaikan bertahap sebelum implementasi.
