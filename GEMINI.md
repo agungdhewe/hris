@@ -2,7 +2,7 @@
 
 > Dokumen ini memuat standar teknis, arsitektur, keamanan, dan batasan implementasi untuk sistem HRIS.
 > Aturan bisnis, cakupan fitur, dan skenario QA dipisahkan di [`docs/business-rules.md`](docs/business-rules.md).
-> Daftar keputusan yang masih ditunda untuk pembahasan tim dicatat di [`docs/pending.md`](docs/pending.md).
+> Daftar keputusan yang masih ditunda untuk pembahasan tim dicatat di [`docs/pending-decisions.md`](docs/pending-decisions.md).
 > Setiap detail yang belum disepakati secara eksplisit ditandai dengan `[TBD / PERLU DISKUSI]`.
 
 ---
@@ -132,7 +132,7 @@ Strategi repository/build: `[TBD / PERLU DISKUSI]`.
 
 ## 6. Bagian Terbuka / Placeholder Diskusi Teknis
 
-> Daftar lengkap item yang masih ditunda dicatat di [`docs/pending.md`](docs/pending.md).
+> Daftar lengkap item yang masih ditunda dicatat di [`docs/pending-decisions.md`](docs/pending-decisions.md).
 > Topologi DB `hrms`–`ess` (`P-01`) dan model auth/sesi (`P-02`) sudah **disepakati**.
 
 1. `[TBD / PERLU DISKUSI]` Strategi repository & build: monorepo multi-module (Maven/Gradle) atau multi-repo terpisah untuk `hrms`, `ess`, `openapi`, dan `contracts`.

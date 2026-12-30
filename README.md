@@ -41,7 +41,7 @@ Sistem dibagi menjadi **3 sub-project terpisah** dengan urutan prioritas berikut
 ├── GEMINI.md                  # Panduan teknis, arsitektur, keamanan, & batasan implementasi
 └── docs/
     ├── business-rules.md      # Cakupan v1, daftar modul, template modul, aturan bisnis, & QA
-    ├── pending.md             # Daftar keputusan yang ditunda untuk pembahasan tim (P-01 s.d. P-20)
+    ├── pending-decisions.md             # Daftar keputusan yang ditunda untuk pembahasan tim (P-01 s.d. P-20)
     ├── hrms/
     │   ├── modules/           # Spesifikasi per modul hrms
     │   └── qa/                # Skenario testing per modul hrms
@@ -58,7 +58,7 @@ Sistem dibagi menjadi **3 sub-project terpisah** dengan urutan prioritas berikut
 
 - **[`GEMINI.md`](GEMINI.md)** — Standar teknis, pemanfaatan fitur Java 25, konvensi frontend/Flyway, keamanan siber (RBAC, XSS/CSRF/SQLi, isolasi RustFS, audit trail), idempotency, dan lock period.
 - **[`docs/business-rules.md`](docs/business-rules.md)** — Brief sistem, daftar modul (`hrms`, `ess`, `openapi`), template wajib dokumen modul, kebijakan bisnis inti lintas sub-project, dan baseline skenario QA (positif, negatif, edge case, RBAC).
-- **[`docs/pending.md`](docs/pending.md)** — Tracker keputusan bisnis & teknis yang masih perlu dibahas bersama tim (`P-03` s.d. `P-20`).
+- **[`docs/pending-decisions.md`](docs/pending-decisions.md)** — Tracker keputusan bisnis & teknis yang masih perlu dibahas bersama tim (`P-03` s.d. `P-20`).
 
 ---
 

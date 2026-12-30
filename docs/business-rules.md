@@ -2,7 +2,7 @@
 
 > Dokumen ini memuat ringkasan bisnis, batasan cakupan, daftar modul, template dokumentasi modul, kebijakan bisnis inti, dampak lintas sub-project, dan rencana skenario testing.
 > Standar teknis, stack, keamanan, dan arsitektur berada di [`GEMINI.md`](../GEMINI.md).
-> Keputusan yang ditunda untuk pembahasan tim dicatat di [`docs/pending.md`](pending.md).
+> Keputusan yang ditunda untuk pembahasan tim dicatat di [`docs/pending-decisions.md`](pending-decisions.md).
 > Setiap detail yang belum disepakati ditandai dengan `[TBD / PERLU DISKUSI]`.
 
 ---
@@ -115,7 +115,7 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
 - **Definisi**: Shift yang waktu mulainya pada hari H dan waktu selesainya melewati pukul 00:00 pada hari H+1 (contoh: 22:00–06:00).
 - **Aturan inti**:
   - Setiap catatan kehadiran wajib terikat pada **tanggal kerja shift** (tanggal mulai shift / *shift work date*), bukan semata tanggal kalender timestamp clock-out.
-  - **Konfigurasi kebijakan**: toleransi telat, toleransi pulang cepat, jendela clock-in sebelum shift dimulai, batas akhir clock-out setelah shift berakhir, serta aturan lupa tap (tidak clock-in atau tidak clock-out) **wajib dapat diatur melalui menu setting & konfigurasi** (`master-policy`), bukan di-hardcode (nilai default awal: lihat [`docs/pending.md`](pending.md) P-20).
+  - **Konfigurasi kebijakan**: toleransi telat, toleransi pulang cepat, jendela clock-in sebelum shift dimulai, batas akhir clock-out setelah shift berakhir, serta aturan lupa tap (tidak clock-in atau tidak clock-out) **wajib dapat diatur melalui menu setting & konfigurasi** (`master-policy`), bukan di-hardcode (nilai default awal: lihat [`docs/pending-decisions.md`](pending-decisions.md) P-20).
   - **Tombol eksplisit IN / OUT untuk shift irregular & lintas hari**: pada antarmuka absensi (`ess`), jika shift karyawan bersifat **irregular** atau **lintas hari**, sistem wajib menyediakan **tombol eksplisit `IN` dan `OUT`** — dilarang langsung melakukan auto-absen/auto-toggle tanpa pilihan eksplisit pengguna untuk mencegah salah pencatatan masuk/pulang di pergantian hari.
   - Pengajuan izin telat/pulang cepat/cuti pada shift lintas hari dihitung terhadap jadwal shift aktif dan kalender hari libur yang berlaku.
   - Kebijakan *grace period*, aturan perpindahan DST/multi-zona waktu (jika ada), dan aturan kerja di hari libur `[TBD / PERLU DISKUSI]`.
@@ -223,7 +223,7 @@ Setiap modul wajib memiliki file `docs/<sub-project>/qa/<kode-modul>-test.md` de
 
 ## 6. Pertanyaan Klarifikasi Paling Krusial
 
-Seluruh daftar pertanyaan terbuka yang ditunda untuk dibahas bersama tim kini dikelola terpusat di **[`docs/pending.md`](pending.md)** (keputusan arsitektur DB `P-01` & autentikasi `P-02` sudah disepakati; item terbuka `P-03` s.d. `P-20`):
+Seluruh daftar pertanyaan terbuka yang ditunda untuk dibahas bersama tim kini dikelola terpusat di **[`docs/pending-decisions.md`](pending-decisions.md)** (keputusan arsitektur DB `P-01` & autentikasi `P-02` sudah disepakati; item terbuka `P-03` s.d. `P-20`):
 - Overlap, SLA, & delegasi approval (`P-03` s.d. `P-07`).
 - Mutasi/SP retroaktif & exit clearance (`P-08` s.d. `P-12`).
 - Siklus & aturan payroll v1 (`P-13` s.d. `P-17`).
