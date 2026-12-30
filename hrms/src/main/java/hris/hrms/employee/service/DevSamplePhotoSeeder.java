@@ -4,6 +4,9 @@ import hris.hrms.employee.port.DocumentStoragePort;
 import hris.hrms.tenancy.TenantRlsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -22,7 +25,8 @@ import java.util.UUID;
  */
 @Component
 @Profile({"local", "dev"})
-public class DevSamplePhotoSeeder {
+@ConditionalOnProperty(prefix = "app.dev", name = "seed-sample-photos", havingValue = "true")
+public class DevSamplePhotoSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevSamplePhotoSeeder.class);
 
@@ -38,6 +42,27 @@ public class DevSamplePhotoSeeder {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate);
         this.tenantRlsService = Objects.requireNonNull(tenantRlsService);
         this.storagePort = Objects.requireNonNull(storagePort);
+    }
+
+    @Override
+    public void run(ApplicationArguments args) throws IOException {
+        Path picDir = Files.isDirectory(Path.of("..", "shared-db", "pic"))
+                ? Path.of("..", "shared-db", "pic")
+                : Path.of("shared-db", "pic");
+        if (!Files.isDirectory(picDir)) {
+            log.info("Direktori sample foto tidak ditemukan: {}", picDir);
+            return;
+        }
+        List<Long> tenantIds = jdbcTemplate.queryForList(
+                "SELECT id FROM hrms.tenant WHERE tenant_code = 'DEMO-CORP' AND is_active = true",
+                Long.class
+        );
+        for (Long tenantId : tenantIds) {
+            int count = seedPhotosForTenant(tenantId, picDir);
+            if (count > 0) {
+                log.info("DevSamplePhotoSeeder uploaded {} profile photos for tenant_id={}.", count, tenantId);
+            }
+        }
     }
 
     public int seedPhotosForTenant(long tenantId, Path picDirectory) throws IOException {

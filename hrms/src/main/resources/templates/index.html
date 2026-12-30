@@ -9,6 +9,18 @@
     <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body class="app-shell">
+<div id="mobile-landscape-blocker" class="mobile-landscape-blocker" role="alert" aria-live="assertive">
+    <div class="mobile-landscape-card">
+        <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="6" y="2" width="12" height="20" rx="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+        </svg>
+        <h2>Putar Perangkat ke Portrait</h2>
+        <p class="text-muted">Untuk kenyamanan dan keterbacaan data HRIS, gunakan posisi portrait pada perangkat mobile.</p>
+    </div>
+</div>
+
 <header class="app-navbar">
     <div class="navbar-left">
         <button id="sidebar-toggle-btn" type="button" class="btn btn-outline btn-icon sidebar-toggle-btn"
@@ -20,48 +32,90 @@
                 <line x1="3" y1="18" x2="21" y2="18"></line>
             </svg>
         </button>
-        <div class="navbar-brand">
-            <span class="brand-mark" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
-                     stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-            </span>
-            <span>HRIS Back-Office</span>
+
+        <div id="navbar-app-info" class="navbar-app-info">
+            <span id="navbar-app-title" class="navbar-app-title">HRIS Back-Office</span>
+            <span id="navbar-app-version" class="badge badge-info" hidden></span>
         </div>
-        <span class="navbar-divider" aria-hidden="true"></span>
-        <span id="navbar-page-title" class="navbar-page-title">Beranda</span>
+    </div>
+
+    <div class="navbar-company-wrap">
+        <button id="company-switcher-btn" type="button" class="company-switcher-btn"
+                aria-haspopup="listbox" aria-expanded="false">
+            <span id="company-switcher-label" class="company-switcher-label">Memuat...</span>
+            <svg id="company-switcher-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                 aria-hidden="true" hidden>
+                <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+        </button>
+        <div id="company-switcher-popover" class="company-switcher-popover" hidden>
+            <div id="company-switcher-combo"></div>
+        </div>
     </div>
 
     <div class="navbar-actions">
-        <div id="company-picker-wrap" hidden></div>
-        <div id="site-picker-wrap" hidden></div>
-        <div id="navbar-context-badges" class="navbar-context-badges"></div>
-        <div id="navbar-user-chip" class="navbar-user-chip" hidden>
-            <span id="navbar-user-name" th:text="${#authentication != null ? #authentication.name : ''}"></span>
-            <span id="navbar-user-role" class="badge badge-info"></span>
-        </div>
-        <button type="button" class="btn btn-outline btn-icon" data-action="toggle-theme"
-                aria-label="Aktifkan Mode Gelap" title="Aktifkan Mode Gelap"></button>
-        <form th:action="@{/logout}" method="post">
-            <button type="submit" class="btn btn-outline btn-sm">Keluar</button>
-        </form>
+        <button id="profile-nav-btn" type="button" class="navbar-profile-btn"
+                aria-label="Buka Profil Saya" title="Profil Saya">
+            <span id="navbar-user-name" class="navbar-profile-name"
+                  th:text="${#authentication != null ? #authentication.name : 'Profil'}">Profil</span>
+            <span id="navbar-user-avatar" class="navbar-profile-avatar" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+            </span>
+        </button>
     </div>
 </header>
 
 <div class="app-layout">
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
     <aside id="app-sidebar" class="app-sidebar" aria-label="Navigasi utama">
+        <div class="sidebar-top">
+            <div class="sidebar-search-wrap">
+                <svg class="sidebar-search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input id="sidebar-search-input" class="sidebar-search-input" type="search"
+                       placeholder="Cari menu..." aria-label="Cari menu" autocomplete="off">
+            </div>
+            <button id="sidebar-dashboard-btn" type="button" class="sidebar-link" data-menu-id="dashboard">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                </svg>
+                <span class="sidebar-link-label">Dashboard</span>
+            </button>
+        </div>
+
         <nav id="sidebar-nav" class="sidebar-nav"></nav>
+
+        <div class="sidebar-footer">
+            <form th:action="@{/logout}" method="post">
+                <button type="submit" class="sidebar-link sidebar-logout-btn">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                        <polyline points="16 17 21 12 16 7"></polyline>
+                        <line x1="21" y1="12" x2="9" y2="12"></line>
+                    </svg>
+                    <span class="sidebar-link-label">Logout</span>
+                </button>
+            </form>
+        </div>
     </aside>
 
     <main id="app-content" class="app-content" tabindex="-1">
         <section class="empty-state">
-            <h1>Selamat Datang di HRMS</h1>
-            <p class="text-muted">Pilih menu di sebelah kiri untuk mulai bekerja.</p>
+            <p class="text-muted">Memuat Dashboard...</p>
         </section>
     </main>
 </div>

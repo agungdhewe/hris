@@ -33,7 +33,7 @@
         Aktivasi akun selesai. Silakan masuk untuk melanjutkan.
     </div>
 
-    <form th:action="@{/login}" method="post" class="stack-form">
+    <form id="login-form" th:action="@{/login}" method="post" class="stack-form">
         <div class="form-field" th:if="${singleTenantMode == null or !singleTenantMode}">
             <label for="tenant_code">Kode Perusahaan / Tenant</label>
             <input id="tenant_code" name="tenant_code" type="text" autocomplete="organization" required>
@@ -44,7 +44,15 @@
         </div>
         <div class="form-field">
             <label for="password">Password</label>
-            <input id="password" name="password" type="password" autocomplete="current-password" required>
+            <div class="password-input-wrap">
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+                <button id="toggle-password" type="button" class="password-toggle-btn"
+                        aria-label="Tampilkan password" title="Tampilkan password" aria-pressed="false"></button>
+            </div>
+        </div>
+        <div class="form-check">
+            <input id="remember-me" type="checkbox">
+            <label for="remember-me">Ingat saya</label>
         </div>
         <button type="submit" class="btn btn-primary">Masuk</button>
     </form>
@@ -54,5 +62,6 @@
     </p>
 </main>
 <script type="module" th:src="@{/js/core/theme.js}"></script>
+<script type="module" th:src="@{/js/auth/login.js}"></script>
 </body>
 </html>

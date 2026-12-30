@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -13,12 +14,29 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "app")
 public record HrisAppProperties(
         @Valid NotificationProperties notification,
-        @Valid SecurityProperties security
+        @Valid SecurityProperties security,
+        @Valid InfoProperties info
 ) {
 
+    public HrisAppProperties(NotificationProperties notification, SecurityProperties security) {
+        this(notification, security, null);
+    }
+
+    @ConstructorBinding
     public HrisAppProperties {
         notification = notification != null ? notification : new NotificationProperties(null);
         security = security != null ? security : new SecurityProperties(null, null, 48, 30, 5, 15, 10, 60, "HRIS", "http://localhost:8080");
+        info = info != null ? info : new InfoProperties("HRIS Back-Office", "0.1.0");
+    }
+
+    public record InfoProperties(
+            @NotBlank String title,
+            @NotBlank String version
+    ) {
+        public InfoProperties {
+            if (title == null || title.isBlank()) title = "HRIS Back-Office";
+            if (version == null || version.isBlank()) version = "0.1.0";
+        }
     }
 
     public record NotificationProperties(@Valid OutboxProperties outbox) {

@@ -1,0 +1,334 @@
+import { apiFetch, clearButtonBusy, closeTopModal, pushModal, setButtonBusy, showToast } from '../core/ui.js';
+import { applyBadge, getInitials } from '../core/format.js';
+import { initTheme } from '../core/theme.js';
+import { bindPasswordChecklist } from '../auth/password-policy.js';
+
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const PRIVILEGED_ROLES = new Set(['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER']);
+
+function renderProfileAvatar(avatarEl, fullName, hasPhoto, cacheBust = '') {
+    if (!avatarEl) {
+        return;
+    }
+    const initials = getInitials(fullName);
+    avatarEl.replaceChildren();
+    avatarEl.classList.toggle('is-clickable', Boolean(hasPhoto));
+    if (hasPhoto) {
+        avatarEl.setAttribute('role', 'button');
+        avatarEl.setAttribute('tabindex', '0');
+        avatarEl.setAttribute('aria-label', 'Lihat foto profil ukuran besar');
+        avatarEl.setAttribute('title', 'Klik untuk memperbesar foto');
+
+        const img = document.createElement('img');
+        img.className = 'avatar-img';
+        img.alt = fullName || 'Foto profil';
+        img.src = cacheBust ? `/api/v1/profile/photo?t=${cacheBust}` : '/api/v1/profile/photo';
+        img.addEventListener('error', () => {
+            avatarEl.classList.remove('is-clickable');
+            avatarEl.removeAttribute('role');
+            avatarEl.removeAttribute('tabindex');
+            avatarEl.removeAttribute('aria-label');
+            avatarEl.removeAttribute('title');
+            avatarEl.textContent = initials;
+        }, { once: true });
+        avatarEl.appendChild(img);
+    } else {
+        avatarEl.removeAttribute('role');
+        avatarEl.removeAttribute('tabindex');
+        avatarEl.removeAttribute('aria-label');
+        avatarEl.removeAttribute('title');
+        avatarEl.textContent = initials;
+    }
+}
+
+function openPhotoPreview(fullName, photoSrc) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop is-fullscreen-mobile';
+
+    const dialog = document.createElement('div');
+    dialog.className = 'modal-dialog photo-preview-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', `Foto profil ${fullName || ''}`.trim());
+
+    const header = document.createElement('div');
+    header.className = 'modal-header';
+
+    const title = document.createElement('h2');
+    title.textContent = fullName || 'Foto Profil';
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'modal-close';
+    closeBtn.setAttribute('aria-label', 'Tutup pratinjau foto');
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => closeTopModal());
+
+    header.append(title, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'photo-preview-body';
+
+    const img = document.createElement('img');
+    img.className = 'photo-preview-img';
+    img.src = photoSrc;
+    img.alt = fullName || 'Foto profil';
+
+    body.appendChild(img);
+    dialog.append(header, body);
+    backdrop.appendChild(dialog);
+
+    backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) {
+            closeTopModal();
+        }
+    });
+
+    document.body.appendChild(backdrop);
+    pushModal(backdrop);
+}
+
+function updateThemeLabel(labelEl) {
+    if (!labelEl) {
+        return;
+    }
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    labelEl.textContent = isDark ? 'Mode Gelap aktif' : 'Mode Terang aktif';
+}
+
+export async function mountProfile(containerEl, tplDoc, uiContext) {
+    const pageTpl = tplDoc.querySelector('template[data-tpl="page"]');
+    containerEl.replaceChildren(pageTpl.content.cloneNode(true));
+
+    // Inisialisasi tombol switch tema & labelnya
+    initTheme();
+    const themeLabelEl = containerEl.querySelector('[data-slot="theme-label"]');
+    const themeBtn = containerEl.querySelector('[data-action="toggle-theme"]');
+    updateThemeLabel(themeLabelEl);
+    if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+            window.setTimeout(() => updateThemeLabel(themeLabelEl), 0);
+        });
+    }
+
+    // Sinkronkan token CSRF ke form logout
+    const csrfMeta = document.querySelector('meta[name="_csrf"]');
+    const logoutCsrfInput = containerEl.querySelector('[data-slot="logout-csrf"]');
+    if (csrfMeta && logoutCsrfInput) {
+        logoutCsrfInput.value = csrfMeta.getAttribute('content') || '';
+    }
+
+    const avatarEl = containerEl.querySelector('[data-slot="profile-avatar"]');
+    const mfaDescEl = containerEl.querySelector('[data-slot="mfa-desc"]');
+    const mfaStartWrap = containerEl.querySelector('[data-slot="mfa-start-wrap"]');
+    const mfaEnrollPanel = containerEl.querySelector('[data-slot="mfa-enroll-panel"]');
+    const mfaQrEl = containerEl.querySelector('[data-slot="mfa-qr"]');
+    const mfaSecretEl = containerEl.querySelector('[data-slot="mfa-secret"]');
+
+    let currentProfile = null;
+    let isPasswordValid = () => false;
+
+    const handleAvatarActivate = () => {
+        if (!currentProfile?.hasProfilePhoto) {
+            return;
+        }
+        const imgEl = avatarEl?.querySelector('img');
+        if (imgEl && imgEl.src) {
+            openPhotoPreview(currentProfile.fullName, imgEl.src);
+        }
+    };
+
+    if (avatarEl) {
+        avatarEl.addEventListener('click', handleAvatarActivate);
+        avatarEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleAvatarActivate();
+            }
+        });
+    }
+
+    async function loadProfile() {
+        const companyParam = uiContext?.activeCompanyId ? `?companyId=${uiContext.activeCompanyId}` : '';
+        const resp = await apiFetch(`/api/v1/profile${companyParam}`);
+        if (!resp.ok) {
+            showToast('Gagal memuat data profil.', 'danger');
+            return;
+        }
+        currentProfile = await resp.json();
+
+        containerEl.querySelector('[data-field="fullName"]').textContent = currentProfile.fullName || '-';
+        containerEl.querySelector('[data-field="username"]').textContent = currentProfile.username || '-';
+        containerEl.querySelector('[data-field="email"]').textContent = currentProfile.email || '-';
+        containerEl.querySelector('[data-field="rolesLabel"]').textContent =
+            Array.isArray(currentProfile.roles) && currentProfile.roles.length > 0
+                ? currentProfile.roles.join(', ')
+                : '-';
+        containerEl.querySelector('[data-field="activeCompanyName"]').textContent =
+            currentProfile.activeCompanyName || '-';
+
+        const mfaBadge = containerEl.querySelector('[data-field="mfaStatusLabel"]');
+        const mfaLabel = currentProfile.mfaEnabled ? 'AKTIF' : 'BELUM AKTIF';
+        mfaBadge.textContent = mfaLabel;
+        applyBadge(mfaBadge, currentProfile.mfaEnabled ? 'ACTIVE' : 'PENDING');
+
+        renderProfileAvatar(avatarEl, currentProfile.fullName, currentProfile.hasProfilePhoto, Date.now());
+
+        if (currentProfile.mfaEnabled) {
+            mfaDescEl.textContent = 'Autentikasi dua faktor (TOTP) sudah aktif pada akun Anda.';
+            mfaStartWrap.hidden = true;
+            mfaEnrollPanel.hidden = true;
+        } else {
+            mfaDescEl.textContent = 'Aktifkan MFA menggunakan aplikasi authenticator (Google Authenticator / Authy).';
+            mfaStartWrap.hidden = false;
+        }
+
+        const roles = Array.isArray(currentProfile.roles) ? currentProfile.roles : [];
+        const minLen = roles.some((r) => PRIVILEGED_ROLES.has(r)) ? 12 : 8;
+        const lenRuleEl = containerEl.querySelector('[data-slot="pw-len-rule"]');
+        if (lenRuleEl) {
+            lenRuleEl.textContent = `Minimal ${minLen} karakter`;
+        }
+        const pwForm = containerEl.querySelector('[data-form="change-password"]');
+        const checklistEl = containerEl.querySelector('[data-slot="password-checklist"]');
+        isPasswordValid = bindPasswordChecklist(pwForm.elements.newPassword, checklistEl, minLen);
+    }
+
+    // Upload Foto Profil
+    const photoForm = containerEl.querySelector('[data-form="photo"]');
+    const photoBtn = containerEl.querySelector('[data-action="upload-photo"]');
+    photoForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const file = photoForm.elements.file.files?.[0];
+        if (!file) {
+            showToast('Pilih file foto terlebih dahulu.', 'danger');
+            return;
+        }
+        if (file.size > MAX_PHOTO_BYTES) {
+            showToast('Ukuran foto maksimal 2 MB.', 'danger');
+            return;
+        }
+        if (file.type && !ALLOWED_PHOTO_TYPES.has(file.type)) {
+            showToast('Format foto harus JPEG, PNG, atau WebP.', 'danger');
+            return;
+        }
+
+        const body = new FormData();
+        body.append('file', file);
+        setButtonBusy(photoBtn, 'Mengunggah...');
+        try {
+            const resp = await apiFetch('/api/v1/profile/photo', {
+                method: 'POST',
+                idempotencyKey: crypto.randomUUID(),
+                body
+            });
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => ({}));
+                showToast(err.message || 'Gagal mengunggah foto profil.', 'danger');
+                return;
+            }
+            photoForm.reset();
+            showToast('Foto profil berhasil diperbarui.', 'info');
+            window.dispatchEvent(new CustomEvent('hris:profile-photo-updated'));
+            await loadProfile();
+        } finally {
+            clearButtonBusy(photoBtn);
+        }
+    });
+
+    // Ganti Password
+    const pwForm = containerEl.querySelector('[data-form="change-password"]');
+    const pwBtn = containerEl.querySelector('[data-action="save-password"]');
+    pwForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const curInput = pwForm.elements.currentPassword;
+        const newInput = pwForm.elements.newPassword;
+        const confirmInput = pwForm.elements.confirmPassword;
+        [curInput, newInput, confirmInput].forEach((el) => el.classList.remove('is-invalid'));
+
+        if (!isPasswordValid()) {
+            newInput.classList.add('is-invalid');
+            newInput.focus();
+            showToast('Password baru belum memenuhi kebijakan keamanan.', 'danger');
+            return;
+        }
+        if (newInput.value !== confirmInput.value) {
+            confirmInput.classList.add('is-invalid');
+            confirmInput.focus();
+            showToast('Konfirmasi password tidak cocok.', 'danger');
+            return;
+        }
+
+        setButtonBusy(pwBtn, 'Menyimpan...');
+        try {
+            const resp = await apiFetch('/api/v1/profile/change-password', {
+                method: 'POST',
+                idempotencyKey: crypto.randomUUID(),
+                body: JSON.stringify({
+                    currentPassword: curInput.value,
+                    newPassword: newInput.value,
+                    confirmPassword: confirmInput.value
+                })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                showToast(data.message || 'Gagal memperbarui password.', 'danger');
+                return;
+            }
+            pwForm.reset();
+            isPasswordValid();
+            showToast(data.message || 'Password berhasil diperbarui.', 'info');
+        } finally {
+            clearButtonBusy(pwBtn);
+        }
+    });
+
+    // Aktivasi MFA
+    const startMfaBtn = containerEl.querySelector('[data-action="start-mfa"]');
+    startMfaBtn.addEventListener('click', async () => {
+        setButtonBusy(startMfaBtn, 'Menyiapkan...');
+        try {
+            const resp = await apiFetch('/api/v1/profile/mfa/enroll/init', { method: 'POST' });
+            if (!resp.ok) {
+                showToast('Gagal memulai aktivasi MFA.', 'danger');
+                return;
+            }
+            const data = await resp.json();
+            mfaQrEl.src = data.qrDataUri;
+            mfaSecretEl.value = data.secretBase32 || '';
+            mfaStartWrap.hidden = true;
+            mfaEnrollPanel.hidden = false;
+            containerEl.querySelector('[data-form="mfa-confirm"]').elements.code.focus();
+        } finally {
+            clearButtonBusy(startMfaBtn);
+        }
+    });
+
+    const mfaConfirmForm = containerEl.querySelector('[data-form="mfa-confirm"]');
+    const mfaConfirmBtn = containerEl.querySelector('[data-action="confirm-mfa"]');
+    mfaConfirmForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const codeInput = mfaConfirmForm.elements.code;
+        setButtonBusy(mfaConfirmBtn, 'Memverifikasi...');
+        try {
+            const resp = await apiFetch('/api/v1/profile/mfa/enroll/confirm', {
+                method: 'POST',
+                body: JSON.stringify({ code: codeInput.value.trim() })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                codeInput.classList.add('is-invalid');
+                codeInput.focus();
+                showToast(data.message || 'Kode OTP tidak valid.', 'danger');
+                return;
+            }
+            showToast('MFA berhasil diaktifkan.', 'info');
+            await loadProfile();
+        } finally {
+            clearButtonBusy(mfaConfirmBtn);
+        }
+    });
+
+    await loadProfile();
+}

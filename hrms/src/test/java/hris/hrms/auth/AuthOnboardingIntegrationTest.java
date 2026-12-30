@@ -231,8 +231,13 @@ class AuthOnboardingIntegrationTest {
         assertNotNull(dbTokenHash);
         assertEquals(TokenCryptoUtil.sha256Hex(resetToken), dbTokenHash);
 
+        assertThrows(IllegalArgumentException.class, () -> passwordResetService.confirmReset(
+                new ResetPasswordRequest(resetToken, "AnotherPass3#", "MismatchPass3#"),
+                UUID.randomUUID(), "127.0.0.1", "JUnit"
+        ));
+
         passwordResetService.confirmReset(
-                new ResetPasswordRequest(resetToken, "NewStrongPass2@"),
+                new ResetPasswordRequest(resetToken, "NewStrongPass2@", "NewStrongPass2@"),
                 UUID.randomUUID(), "127.0.0.1", "JUnit"
         );
         verify(sessionRegistryService).revokeAllUserSessions(tenantAId, onboarded.userId());

@@ -164,10 +164,26 @@ public record MasterPolicyDtos() {
             Instant expiresAt
     ) {}
 
+    public record CompanySummary(long id, String code, String name) {}
+
+    public record UiUserSummary(
+            String username,
+            String fullName,
+            String email,
+            List<String> roles,
+            boolean mfaEnabled,
+            boolean hasProfilePhoto
+    ) {}
+
     public record UiContextResponse(
+            String appTitle,
+            String appVersion,
             long tenantId,
             String tenantCode,
+            UiUserSummary user,
+            List<CompanySummary> allowedCompanies,
             int companyCount,
+            Long activeCompanyId,
             int siteCount,
             boolean showCompanyPicker,
             boolean showSitePicker,

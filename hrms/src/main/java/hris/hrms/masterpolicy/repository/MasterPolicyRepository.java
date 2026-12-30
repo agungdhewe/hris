@@ -782,4 +782,88 @@ public class MasterPolicyRepository {
                 rs.getDate("effective_date").toLocalDate(), rs.getInt("version")
         );
     }
+
+    public record UserUiInfo(
+            long userId,
+            Long personId,
+            String username,
+            String fullName,
+            String email,
+            boolean mfaEnabled,
+            boolean hasProfilePhoto
+    ) {}
+
+    public UserUiInfo findUserUiInfo(long tenantId, long userId) {
+        return jdbcTemplate.queryForObject("""
+                SELECT ua.id AS user_id,
+                       ua.person_id,
+                       ua.username,
+                       COALESCE(p.full_name, ua.username) AS full_name,
+                       ua.email,
+                       ua.mfa_enabled,
+                       EXISTS (
+                           SELECT 1 FROM hrms.person_document pd
+                           WHERE pd.tenant_id = ua.tenant_id
+                             AND pd.person_id = ua.person_id
+                             AND pd.doc_category = 'PROFILE_PHOTO'
+                             AND pd.deleted_at IS NULL
+                       ) AS has_profile_photo
+                FROM hrms.user_account ua
+                LEFT JOIN hrms.person p ON p.id = ua.person_id AND p.tenant_id = ua.tenant_id
+                WHERE ua.tenant_id = ? AND ua.id = ?
+                """, (rs, i) -> new UserUiInfo(
+                rs.getLong("user_id"),
+                rs.getObject("person_id", Long.class),
+                rs.getString("username"),
+                rs.getString("full_name"),
+                rs.getString("email"),
+                rs.getBoolean("mfa_enabled"),
+                rs.getBoolean("has_profile_photo")
+        ), tenantId, userId);
+    }
+
+    public List<hris.hrms.masterpolicy.dto.MasterPolicyDtos.CompanySummary> findAllowedCompaniesForUser(long tenantId, long userId) {
+        Boolean hasTenantScope = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM hrms.role_assignment
+                    WHERE tenant_id = ? AND user_account_id = ? AND is_active = true AND scope_type = 'TENANT'
+                )
+                """, Boolean.class, tenantId, userId);
+        if (Boolean.TRUE.equals(hasTenantScope)) {
+            return jdbcTemplate.query("""
+                    SELECT id, company_code, name
+                    FROM hrms.company
+                    WHERE tenant_id = ? AND is_active = true
+                    ORDER BY id ASC
+                    """, (rs, i) -> new hris.hrms.masterpolicy.dto.MasterPolicyDtos.CompanySummary(
+                    rs.getLong("id"), rs.getString("company_code"), rs.getString("name")
+            ), tenantId);
+        }
+
+        List<hris.hrms.masterpolicy.dto.MasterPolicyDtos.CompanySummary> scoped = jdbcTemplate.query("""
+                SELECT DISTINCT c.id, c.company_code, c.name
+                FROM hrms.role_assignment ra
+                JOIN hrms.company c ON c.id = ra.scope_company_id AND c.tenant_id = ra.tenant_id
+                WHERE ra.tenant_id = ? AND ra.user_account_id = ? AND ra.is_active = true
+                  AND ra.scope_company_id IS NOT NULL AND c.is_active = true
+                ORDER BY c.id ASC
+                """, (rs, i) -> new hris.hrms.masterpolicy.dto.MasterPolicyDtos.CompanySummary(
+                rs.getLong("id"), rs.getString("company_code"), rs.getString("name")
+        ), tenantId, userId);
+        if (!scoped.isEmpty()) {
+            return scoped;
+        }
+
+        // OWN / DIRECT_REPORTS fallback: company dari employment/assignment aktif milik user
+        return jdbcTemplate.query("""
+                SELECT DISTINCT c.id, c.company_code, c.name
+                FROM hrms.user_account ua
+                JOIN hrms.employment e ON e.person_id = ua.person_id AND e.tenant_id = ua.tenant_id AND e.employment_status IN ('ACTIVE', 'BENCH')
+                JOIN hrms.company c ON c.id = e.employer_company_id AND c.tenant_id = e.tenant_id AND c.is_active = true
+                WHERE ua.tenant_id = ? AND ua.id = ?
+                ORDER BY c.id ASC
+                """, (rs, i) -> new hris.hrms.masterpolicy.dto.MasterPolicyDtos.CompanySummary(
+                rs.getLong("id"), rs.getString("company_code"), rs.getString("name")
+        ), tenantId, userId);
+    }
 }

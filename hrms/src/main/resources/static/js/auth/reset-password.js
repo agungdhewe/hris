@@ -5,10 +5,30 @@ const params = new URLSearchParams(window.location.search);
 const token = params.get('token') || '';
 const formEl = document.getElementById('reset-form');
 const passwordEl = document.getElementById('reset-password');
+const confirmEl = document.getElementById('confirmPassword');
+const confirmErrorEl = document.getElementById('confirm-password-error');
 const checklistEl = document.getElementById('password-checklist');
 const submitBtn = document.getElementById('reset-submit');
 
 const isPasswordValid = bindPasswordChecklist(passwordEl, checklistEl);
+
+function clearConfirmError() {
+    if (confirmEl) {
+        confirmEl.classList.remove('is-invalid');
+        confirmEl.removeAttribute('aria-invalid');
+    }
+    if (confirmErrorEl) {
+        confirmErrorEl.textContent = '';
+        confirmErrorEl.hidden = true;
+    }
+}
+
+passwordEl.addEventListener('input', () => {
+    passwordEl.classList.remove('is-invalid');
+    clearConfirmError();
+});
+
+confirmEl.addEventListener('input', clearConfirmError);
 
 function safeRandomUuid() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -24,14 +44,27 @@ function safeRandomUuid() {
 
 formEl.addEventListener('submit', async (event) => {
     event.preventDefault();
+    clearConfirmError();
+
     if (!token) {
         showToast('Token reset tidak ditemukan.', 'danger');
         return;
     }
     if (!isPasswordValid()) {
+        passwordEl.classList.add('is-invalid');
+        passwordEl.focus();
         showToast('Password belum memenuhi syarat keamanan.', 'danger');
         return;
     }
+    if (confirmEl.value !== passwordEl.value) {
+        confirmEl.classList.add('is-invalid');
+        confirmEl.setAttribute('aria-invalid', 'true');
+        confirmErrorEl.textContent = 'Konfirmasi password tidak cocok dengan password baru.';
+        confirmErrorEl.hidden = false;
+        confirmEl.focus();
+        return;
+    }
+
     setButtonBusy(submitBtn, 'Menyimpan...');
     try {
         const resp = await apiFetch('/api/v1/public/password-reset/confirm', {
@@ -39,7 +72,8 @@ formEl.addEventListener('submit', async (event) => {
             idempotencyKey: safeRandomUuid(),
             body: JSON.stringify({
                 token,
-                newPassword: passwordEl.value
+                newPassword: passwordEl.value,
+                confirmPassword: confirmEl.value
             })
         });
         const data = await resp.json();

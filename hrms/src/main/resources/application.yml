@@ -79,6 +79,9 @@ logging:
       console: ecs
 
 app:
+  info:
+    title: ${APP_TITLE:HRIS Back-Office}
+    version: ${APP_VERSION:0.1.0}
   crypto:
     enabled: ${FIELD_ENCRYPTION_ENABLED:false}
     active-key-version: ${FIELD_ENCRYPTION_ACTIVE_KEY_VERSION:v1}

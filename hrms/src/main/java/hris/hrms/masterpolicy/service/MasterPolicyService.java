@@ -74,9 +74,14 @@ public class MasterPolicyService {
             int siteCount = repository.countActiveSites(actor.tenantId());
             Map<String, Boolean> modules = moduleAccessService.getEnabledModules(actor.tenantId(), null);
             return new UiContextResponse(
+                    "HRIS Back-Office",
+                    "0.1.0",
                     actor.tenantId(),
                     actor.tenantCode(),
+                    new UiUserSummary(actor.username(), actor.username(), "", actor.roles(), false, false),
+                    List.of(),
                     companyCount,
+                    null,
                     siteCount,
                     companyCount > 1,
                     siteCount > 1,

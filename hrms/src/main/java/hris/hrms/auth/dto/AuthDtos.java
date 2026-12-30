@@ -1,5 +1,6 @@
 package hris.hrms.auth.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
@@ -15,8 +16,18 @@ public record AuthDtos() {
 
     public record ResetPasswordRequest(
             @NotBlank(message = "Token reset wajib diisi") String token,
-            @NotBlank(message = "Password baru wajib diisi") String newPassword
-    ) {}
+            @NotBlank(message = "Password baru wajib diisi") String newPassword,
+            String confirmPassword
+    ) {
+        public ResetPasswordRequest(String token, String newPassword) {
+            this(token, newPassword, newPassword);
+        }
+
+        @AssertTrue(message = "Konfirmasi password harus sama dengan password baru.")
+        public boolean isConfirmPassword() {
+            return confirmPassword == null || confirmPassword.equals(newPassword);
+        }
+    }
 
     public record MfaEnrollInitResponse(String secretBase32, String otpauthUri, String qrDataUri) {
         public MfaEnrollInitResponse(String secretBase32, String otpauthUri) {

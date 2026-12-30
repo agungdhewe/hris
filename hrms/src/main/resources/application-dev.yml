@@ -9,3 +9,4 @@ app:
       enforce: false
   dev:
     seed-test-accounts: true
+    seed-sample-photos: true

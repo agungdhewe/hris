@@ -143,6 +143,9 @@ public class PasswordResetService {
             String ipAddress,
             String userAgent
     ) {
+        if (request.confirmPassword() != null && !request.confirmPassword().equals(request.newPassword())) {
+            throw new IllegalArgumentException("Konfirmasi password harus sama dengan password baru.");
+        }
         String tokenHash = TokenCryptoUtil.sha256Hex(request.token().trim());
         PreloginTokenTenant lookup = authRepository.findResetTokenTenantByHash(tokenHash)
                 .orElseThrow(() -> new IllegalArgumentException("Token reset tidak valid atau sudah kedaluwarsa."));
