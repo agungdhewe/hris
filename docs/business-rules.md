@@ -25,6 +25,21 @@ Menyediakan platform HRIS terintegrasi yang terdiri dari 3 sub-project terpisah:
 
 ---
 
+### 1.3 Model Implementasi (4 Skenario — Fondasi Disepakati)
+
+Satu sistem dirancang mendukung 4 skenario melalui pola **`tenant` → `company`**, pemisahan **`person` → `employment` → `assignment`**, serta ***feature flag / module toggle*** (detail teknis di [`GEMINI.md`](../GEMINI.md)):
+
+| Skenario | Gambaran Model Data | Catatan Bisnis |
+| :--- | :--- | :--- |
+| **1 Perusahaan** | 1 `tenant`, 1 `company`, 1 `person` = 1 `employment` = 1 `assignment`. | UI tetap sederhana (pemilih perusahaan disembunyikan). |
+| **Group (Lintas Perusahaan)** | 1 `tenant`, banyak `company`; karyawan dapat bekerja lintas perusahaan dalam grup. | Perlu RBAC multi-`company` & kejelasan entitas pembayar gaji vs atasan/lokasi kerja. |
+| **Outsourcing** | `employer_company_id` = perusahaan outsource; `assignment.work_company_id` = perusahaan klien. | Operasional harian (shift/absensi/atasan) mengikuti klien; kontrak/SP/payroll di perusahaan outsource. |
+| **Konsultan Payroll** | 1 `tenant` konsultan dengan banyak `company` klien; mode ***Payroll Only***. | Modul HR non-payroll & `ess` dapat dimatikan; input absensi/variabel dapat via import/rekap. |
+
+> Prioritas rilis UI/QA pertama & detail lintas perusahaan sudah disepakati di [`docs/pending-decisions.md`](pending-decisions.md) (`P-21`): fokus v1 dimulai dari **1 Perusahaan** (+ uji dasar *Payroll Only* standalone), skema mendukung 1 maupun >1 `employment` untuk *group* (konsolidasi pajak/BPJS lintas `company` di fase lanjut), *billing/invoice* *outsourcing* di luar cakupan HRIS v1 (cukup export/rekap per `work_company_id`/klien), dan multi-zona waktu memakai UTC (`TIMESTAMPTZ`) + `timezone` IANA per `company`/lokasi kerja.
+
+---
+
 ## 2. Daftar Modul per Sub-Project
 
 ### 2.1 `hrms`
@@ -44,7 +59,7 @@ Menyediakan platform HRIS terintegrasi yang terdiri dari 3 sub-project terpisah:
 
 ### 2.2 `ess`
 1. `leave-permission` — Pengajuan cuti & izin (termasuk izin telat & pulang cepat), lampiran, pembatalan/penarikan pengajuan.
-2. `approval` — Daftar & aksi approval (approve/reject/request revision `[TBD / PERLU DISKUSI]`), tracking SLA & riwayat.
+2. `approval` — Daftar & aksi approval (`approve`/`reject`/`request revision`), tracking SLA & riwayat.
 3. `approval-delegation` — Pengaturan delegasi approval sementara (periode aktif, cakupan tipe pengajuan, pembatalan).
 4. `attendance` — Absensi mandiri (clock-in/out, validasi lokasi/selfie/perangkat `[TBD / PERLU DISKUSI]`) dan riwayat harian.
 5. `leave-balance-summary` — Informasi saldo cuti & rekap kehadiran karyawan.
@@ -115,8 +130,8 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
 - **Definisi**: Shift yang waktu mulainya pada hari H dan waktu selesainya melewati pukul 00:00 pada hari H+1 (contoh: 22:00–06:00).
 - **Aturan inti**:
   - Setiap catatan kehadiran wajib terikat pada **tanggal kerja shift** (tanggal mulai shift / *shift work date*), bukan semata tanggal kalender timestamp clock-out.
-  - **Konfigurasi kebijakan**: toleransi telat, toleransi pulang cepat, jendela clock-in sebelum shift dimulai, batas akhir clock-out setelah shift berakhir, serta aturan lupa tap (tidak clock-in atau tidak clock-out) **wajib dapat diatur melalui menu setting & konfigurasi** (`master-policy`), bukan di-hardcode (nilai default awal: lihat [`docs/pending-decisions.md`](pending-decisions.md) P-20).
-  - **Tombol eksplisit IN / OUT untuk shift irregular & lintas hari**: pada antarmuka absensi (`ess`), jika shift karyawan bersifat **irregular** atau **lintas hari**, sistem wajib menyediakan **tombol eksplisit `IN` dan `OUT`** — dilarang langsung melakukan auto-absen/auto-toggle tanpa pilihan eksplisit pengguna untuk mencegah salah pencatatan masuk/pulang di pergantian hari.
+  - **Konfigurasi toleransi & batas waktu (Disepakati — `P-20`)**: **configurable hierarkis** (global `tenant` → override `company`/`shift`) di `master-policy`. Nilai default awal: jendela clock-in **60 menit** sebelum shift, batas akhir clock-out **120 menit** setelah shift, toleransi telat **10 menit**, toleransi pulang cepat **0 menit**, dan batas pengajuan koreksi lupa tap **3 hari kerja** (tetap ditolak pada periode `LOCKED`/`CLOSED`).
+  - **Smart default `IN` / `OUT` + explicit override (Disepakati — `P-20`)**: saat membuka absensi di `ess`, sistem menampilkan **rekomendasi arah default (`IN` atau `OUT`)** berdasarkan sesi `IN` terbuka & jadwal shift aktif beserta konteks singkat (mis. nama shift & jam `IN`). Jika tidak sesuai (terutama pada shift *irregular* / lintas hari atau lupa `OUT`), user dapat **mengganti arah secara eksplisit** melalui kontrol sekunder dengan **dialog konfirmasi singkat**. Backend `hrms` menyimpan `direction`, `suggested_direction`, serta flag `is_direction_overridden` (+ alasan opsional/wajib sesuai `master-policy`) untuk audit/rekonsiliasi dan tetap memakai `Idempotency-Key`.
   - Pengajuan izin telat/pulang cepat/cuti pada shift lintas hari dihitung terhadap jadwal shift aktif dan kalender hari libur yang berlaku.
   - Kebijakan *grace period*, aturan perpindahan DST/multi-zona waktu (jika ada), dan aturan kerja di hari libur `[TBD / PERLU DISKUSI]`.
 - **Dampak lintas sub-project**:
@@ -127,13 +142,22 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
 ### 4.2 Overlap Pengajuan & SLA Approval
 - **Aturan overlap**:
   - Sistem wajib mencegah pengajuan ganda/tumpang tindih (overlap) untuk karyawan yang sama pada rentang tanggal/jam yang beririsan untuk jenis pengajuan yang saling bertentangan (mis. dua cuti di hari yang sama, atau cuti penuh bertabrakan dengan izin telat/pulang cepat).
-  - Status pengajuan mana saja yang dihitung sebagai "aktif memblokir overlap" (mis. `PENDING`, `APPROVED`, sedangkan `REJECTED`/`CANCELLED` tidak memblokir) `[TBD / PERLU DISKUSI]`.
-  - Matriks kompatibilitas antar jenis izin (mis. apakah izin telat dan izin pulang cepat boleh di tanggal yang sama) `[TBD / PERLU DISKUSI]`.
+  - **Status yang memblokir overlap (Disepakati — `P-03`)**: `PENDING`, `APPROVED`, dan `NEED_REVISION` **memblokir** pengajuan lain yang beririsan. `DRAFT`, `REJECTED`, dan `CANCELLED`/`WITHDRAWN` **tidak** memblokir.
+  - **Alur revisi (Disepakati — `P-03`)**: fitur `request revision` (`NEED_REVISION`) termasuk cakupan v1; pengajuan tetap mengunci tanggal/jam sampai direvisi & diajukan ulang atau dibatalkan oleh pemohon.
+  - **Matriks kompatibilitas jenis izin (Disepakati — `P-04`)** — *mengacu pada tanggal kerja shift; cuti setengah hari (awal/akhir shift) masuk cakupan v1*:
+    - Cuti penuh / sakit / izin tidak masuk **menolak** semua pengajuan lain di hari kerja yang sama.
+    - **Izin telat + izin pulang cepat**: **diizinkan** (selama rentang jam tidak melampaui durasi shift).
+    - Duplikat tipe sama (telat + telat, atau pulang cepat + pulang cepat): **ditolak**.
+    - Cuti ½ hari (awal shift) + izin pulang cepat: **diizinkan**; cuti ½ hari (akhir shift) + izin telat: **diizinkan**.
+    - Cuti ½ hari (awal shift) + izin telat, atau cuti ½ hari (akhir shift) + izin pulang cepat: **ditolak**.
 - **Aturan SLA Approval**:
-  - Setiap tipe pengajuan memiliki target waktu approval (SLA) yang terkonfigurasi di `master-policy` (`[TBD / PERLU DISKUSI]`: durasi SLA per jenis, perhitungan hari kerja vs hari kalender).
-  - Mekanisme saat SLA terlampaui: pengingat otomatis, eskalasi ke atasan lebih tinggi/HR, atau auto-approve/auto-reject `[TBD / PERLU DISKUSI]`.
-  - **Delegasi approval**: delegasi hanya berlaku pada rentang tanggal aktif dan tipe pengajuan yang didelegasikan; aksi yang dilakukan oleh delegasi wajib menyimpan identitas **approver aktual** sekaligus **pemberi delegasi** untuk jejak audit.
-  - Pencegahan *self-approval* dan *circular delegation* (`A → B → A`) wajib ditegakkan.
+  - **Durasi SLA & backdate (Disepakati — `P-05`)**:
+    - SLA *configurable* per jenis pengajuan di `master-policy` (basis **hari kerja**; satuan **jam** untuk izin mendadak seperti telat/pulang cepat).
+    - Jika tanggal cutoff/lock payroll lebih dekat daripada sisa SLA, maka batas akhir approval efektif mengikuti **cutoff payroll**.
+    - **Backdate**: SLA dihitung dari waktu submit (`submitted_at`), bukan tanggal kejadian (`work_date`). Batas maksimal hari backdate *configurable* di `master-policy`; pengecualian darurat hanya oleh HR Admin (wajib alasan, lampiran, dan audit log). Pengajuan backdate tetap ditolak mutlak pada periode `LOCKED`/`CLOSED` dan wajib diberi penanda/badge `BACKDATE` pada `ess` & `hrms`.
+  - **Aksi saat SLA terlampaui (Disepakati — `P-06`)**: gunakan alur bertahap **Reminder → Eskalasi** (tanpa *auto-approve* / *auto-reject* sebagai default). Saat SLA terlewati, item ditandai `OVERDUE`, reminder dikirim ulang, dan eskalasi diarahkan ke penerima yang **configurable via checklist/selection** di `master-policy` (mis. atasan 1 tingkat di atasnya, HR Admin, atau keduanya). Menjelang cutoff payroll, seluruh item `PENDING` muncul di daftar prioritas HR/Payroll.
+  - **Delegasi approval (Disepakati — `P-07`)**: delegasi hanya berlaku pada rentang tanggal aktif dan tipe pengajuan yang didelegasikan; aksi yang dilakukan delegasi wajib menyimpan identitas **approver aktual (`acted_by`)** sekaligus **pemberi delegasi (`delegated_from`)**. Aturan lintas level/departemen/company dan batas maksimal durasi (default 30 hari) **configurable di `master-policy`**, dengan batas keras tetap dalam 1 `tenant` & sesuai cakupan `company`/klien yang diizinkan. Saat delegasi berakhir, item `PENDING` **otomatis kembali ke approver asli**. Pembatalan lebih awal dapat dilakukan oleh pemberi delegasi atau HR Admin (tercatat di audit log).
+  - **Hard rules pengaman**: pencegahan *self-approval*, *self-delegation*, *circular delegation* (`A → B → A`), dan larangan delegasi ke karyawan **non-aktif / sedang proses exit** wajib ditegakkan.
 - **Dampak lintas sub-project**:
   - `ess` (`leave-permission`, `approval`, `approval-delegation`, `notification-announcement`) menjalankan interaksi pengajuan, approval, delegasi, dan notifikasi SLA.
   - `hrms` (`master-policy`, `leave`, `attendance`, `audit-versioning`) menjadi sumber aturan SLA, validasi overlap final, saldo cuti, dan pencatatan audit.
@@ -143,9 +167,12 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
 - **Aturan inti**:
   - Setiap perubahan mutasi (unit, jabatan, lokasi, atasan, komponen gaji) dan SP memiliki `effective_date` eksplisit yang dapat bersifat **berlaku sekarang**, **masa depan (scheduled)**, atau **berlaku mundur (retroaktif)**.
   - Perubahan yang dijadwalkan di masa depan tidak boleh memengaruhi transaksi aktif sebelum `effective_date` tercapai.
-  - Perubahan **retroaktif** pada rentang tanggal yang berada di dalam periode `LOCKED`/`CLOSED` **wajib ditolak**, kecuali melalui prosedur khusus (reopen resmi atau penyesuaian pada periode berikutnya/rapel `[TBD / PERLU DISKUSI]`).
-  - Efek SP terhadap kelayakan promosi, bonus, mutasi, atau komponen kompensasi lainnya selama masa berlaku SP `[TBD / PERLU DISKUSI]`.
-  - Jika mutasi mengubah atasan langsung, mekanisme perpindahan pengajuan yang masih berstatus `PENDING` (tetap di atasan lama atau pindah ke atasan baru) `[TBD / PERLU DISKUSI]`.
+  - **Perubahan retroaktif (Disepakati — `P-08`)**:
+    - **Periode `LOCKED` (belum `PAID`)**: ditolak secara default, tetapi dapat diproses melalui prosedur **`REOPEN` resmi** (wajib alasan & audit log; mekanisme otorisasi/approval `REOPEN` **configurable** per `tenant`/`company` — mis. *dual approval* atau peran tunggal berwenang agar fleksibel termasuk untuk skenario *konsultan payroll*).
+    - **Periode `PAID` / `CLOSED` (sudah dibayar)**: **dilarang `REOPEN`** dan dilarang mengubah angka histori. Mutasi tetap mencatat `effective_date` asli, dan selisih finansial diproses sebagai **penyesuaian / rapel di periode berikutnya**.
+    - **SP retroaktif**: boleh dicatat dengan `effective_date` & tanggal terbit yang jelas selama tidak mengubah payroll `PAID` (dampak finansial ke periode `PAID` tetap lewat penyesuaian periode berikutnya).
+  - **Dampak & skema SP aktif (Disepakati — `P-10`)**: skema level SP (mis. SP1/SP2/SP3/Teguran Tertulis), masa berlaku, dan efeknya terhadap promosi/bonus/mutasi/kenaikan gaji **configurable per `tenant`/`company` di `master-policy`** dengan mode **`NONE`**, **`WARN`** (wajib **alasan + audit log**, dengan *toggle* opsional wajib approval peran khusus), atau **`BLOCK`**. Saat masa berlaku habis, SP otomatis berstatus `EXPIRED` (riwayat tetap tersimpan permanen). Pada skenario *outsourcing*, SP resmi diterbitkan oleh **`employer_company_id`**.
+  - **Pengajuan `PENDING` saat mutasi atasan (Disepakati — `P-09`)**: sebelum `effective_date`, mutasi masa depan tidak mengubah routing approval. Saat `effective_date` tercapai, default-nya pengajuan `PENDING` **otomatis dialihkan ke atasan baru** (termasuk saat pindah *assignment* klien pada skenario *outsourcing*) disertai notifikasi & audit log; opsi di `master-policy` dapat diatur ke `TETAP_DI_ATASAN_LAMA` untuk item dengan `work_date` sebelum tanggal mutasi. Jika atasan sendiri dimutasi/keluar, seluruh antrian `PENDING`-nya dialihkan ke pengganti / atasan 1 tingkat di atasnya / HR Admin.
 - **Dampak lintas sub-project**:
   - `hrms` (`career`, `mutation`, `disciplinary`, `compensation-benefit`, `payroll`, `audit-versioning`) menjaga histori versi data berdasarkan `effective_date`.
   - `ess` (`approval`, `notification-announcement`, `leave-permission`) wajib memakai struktur atasan yang efektif saat routing approval dan menampilkan status terbaru kepada karyawan.
@@ -153,9 +180,8 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
 
 ### 4.4 Blokir Exit Clearance
 - **Aturan inti**:
-  - Karyawan dalam proses offboarding wajib menyelesaikan seluruh item **exit clearance** dari unit terkait (mis. aset IT, HR, keuangan/pinjaman, atasan langsung — daftar final unit & item `[TBD / PERLU DISKUSI]`).
-  - Selama masih ada item clearance wajib yang berstatus belum selesai (`OPEN`/`PENDING`/`REJECTED`), sistem **memblokir** penutupan status offboarding dan/atau finalisasi/pencairan final payroll (`[TBD / PERLU DISKUSI]`: apakah blokir bersifat hard block mutlak atau bisa di-override oleh peran tertentu dengan alasan & audit wajib).
-  - Status karyawan saat exit (kapan akses `ess` dicabut, apakah slip gaji historis tetap dapat diakses setelah terminasi dan untuk berapa lama) `[TBD / PERLU DISKUSI]`.
+  - **Template checklist & sifat blokir (Disepakati — `P-11`)**: daftar unit/departemen wajib menggunakan **template checklist configurable per `tenant`/`company`** di `master-policy` (contoh default: Atasan Langsung, IT, GA/Aset, Finance, HR; termasuk opsi checklist **Perusahaan Klien** pada skenario *outsourcing*). Selama masih ada item wajib berstatus `OPEN`/`PENDING`/`REJECTED`, sistem menerapkan **`HARD_BLOCK`** secara default terhadap penutupan offboarding dan finalisasi *final payroll*, disertai **opsi *override* darurat yang configurable** (aktif/nonaktif, hanya peran khusus, wajib alasan + audit log permanen). Modul dapat dimatikan via *feature toggle* pada mode *Payroll Only*.
+  - **Akses `ess` & slip gaji pasca exit (Disepakati — `P-12`)**: akses operasional `ess` dicabut otomatis setelah hari terakhir kerja (atau seketika untuk terminasi mendadak oleh HR Admin) disertai *instant session revocation* di Redis (`P-02`). Akses slip gaji historis & bukti potong pajak pasca exit **configurable per `tenant`/`company`**: mode *read-only* berbatas waktu (**default 90 hari**, configurable) atau cabut total/kirim via email pribadi terverifikasi. Pada skenario *group/outsourcing*, jika `person` masih aktif di `employment`/`assignment` lain dalam `tenant` yang sama, yang dicabut hanya akses ke `company`/klien yang berakhir.
 - **Dampak lintas sub-project**:
   - `hrms` (`exit-clearance`, `employee`, `payroll`, `audit-versioning`) menegakkan status clearance dan syarat final payroll.
   - `ess` (`payslip`, `leave-permission`, `approval`, `approval-delegation`) wajib mematikan pengajuan baru dan menangani pencabutan akses/pengalihan approval pending saat karyawan keluar.
@@ -165,10 +191,13 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
 - **Lock Period**:
   - Siklus payroll mengikuti tahapan status eksplisit (contoh: `OPEN` → `CUT_OFF` → `LOCKED` → `PAID/CLOSED`, dengan transisi resmi `[TBD / PERLU DISKUSI]`).
   - Saat periode berstatus `LOCKED`/`CLOSED`, seluruh data sumber yang memengaruhi kalkulasi periode tersebut (absensi, izin/cuti, shift, lembur, komponen kompensasi, mutasi efektif dalam periode) **dikunci** dan tidak dapat dimutasi tanpa prosedur `REOPEN` resmi yang berotorisasi khusus dan tercatat lengkap di audit log.
-  - Definisi periode cutoff absensi vs tanggal bayar payroll serta kebijakan koreksi retroaktif/rapel `[TBD / PERLU DISKUSI]`.
+  - **Jadwal cutoff & tanggal bayar (Disepakati — `P-13`)**: **configurable hierarkis** (**aturan global `tenant` → override di `company` / `pay_group`**; jika tidak diatur di level `company`, otomatis mengikuti aturan global). Memisahkan `attendance_cutoff` dan `pay_period` (nilai default awal: bulanan, cutoff absensi tgl **20**, bayar tgl **25**; skema tetap siap untuk frekuensi mingguan/2-mingguan). Jika `pay_date` jatuh di hari libur/akhir pekan, default **dimajukan ke hari kerja sebelumnya** (configurable).
+  - **Prorata & pembulatan (Disepakati — `P-14`)**: **configurable hierarkis** (global `tenant` → override `company`/`pay_group`). Prorata mendukung `WORKING_DAYS`, `CALENDAR_DAYS`, `FIXED_30_DAYS`, dan `FIXED_DIVISOR` (mis. 21/25), termasuk *split* segmen otomatis untuk perubahan gaji di tengah periode. Perhitungan menggunakan `BigDecimal` (presisi antara 4–6 desimal, `RoundingMode.HALF_UP`); pembulatan akhir default **0 desimal / Rupiah penuh (`HALF_UP`)** dengan opsi kelipatan (mis. Rp 100 / Rp 1.000).
+  - **Komponen payroll & lembur satu pintu (Disepakati — `P-15`)**: gunakan **master komponen dinamis** (Pendapatan Tetap, Pendapatan Tidak Tetap/Variabel, Potongan Wajib/Regulasi seperti PPh 21 *gross/nett/gross-up* & BPJS Kes/TK, serta Potongan Lainnya) dengan dukungan **import/rekap** variabel untuk mode *Payroll Only*. Data lembur memakai satu kontrak **`overtime_entry`** dengan `source` = **`WORKFLOW` / `UPLOAD` / `MANUAL`** (*feature toggle* per `tenant`/`company`/`pay_group`); pada mode *hybrid*, konflik tanggal & karyawan sama wajib dicegah dari penjumlahan ganda atau *overwrite* diam-diam.
 - **Idempotency Payroll**:
   - Proses generate/hitung ulang payroll, approval/lock, finalisasi/posting, dan penerbitan slip gaji wajib bersifat **idempotent** per kombinasi `(entitas/perusahaan, periode, jenis run/batch)` sehingga klik ganda atau retry sistem tidak pernah menghasilkan duplikasi transaksi gaji, duplikasi slip, atau duplikasi potongan.
-  - Slip gaji yang dipublikasikan ke `ess` hanya boleh berasal dari payroll run berstatus final/published (`[TBD / PERLU DISKUSI]`: status tepat yang mengizinkan rilis slip).
+  - **Rilis slip gaji (Disepakati — `P-16`)**: mode rilis slip ke `ess` **configurable hierarkis** (global `tenant` → override `company`/`pay_group`), default **Manual `PUBLISH` setelah `PAID`** (+ opsi jadwal rilis), dengan opsi otomatis saat `PAID`/`CLOSED`. **Hard rule**: slip dari payroll berstatus `DRAFT`/`CALCULATED`/`LOCKED` dilarang tampil di `ess`. Setiap aksi rilis/penarikan slip wajib idempotent & masuk audit log. Mendukung **export batch PDF privat di RustFS** untuk kebutuhan mode *Payroll Only* / tanpa `ess`.
+  - **Rapel / koreksi pasca `PAID` (Disepakati — `P-17`)**: selisih setelah periode `PAID`/`CLOSED` wajib diproses lewat **`payroll_adjustment`** (menyimpan `reference_period`, komponen terkait, alasan wajib, otorisasi *configurable* seperti `P-08`, dan audit log) serta tampil sebagai **baris terpisah** di slip gaji. Default masuk **periode payroll berikutnya**, dengan opsi **`off-cycle / supplemental run`** untuk kasus mendesak. Perlakuan pajak/BPJS mengikuti atribut komponen asal (`P-15`).
 - **Dampak lintas sub-project**:
   - `hrms` (`payroll`, `attendance`, `leave`, `compensation-benefit`, `mutation`, `exit-clearance`, `audit-versioning`) menjadi otoritas tunggal status periode dan kalkulasi payroll.
   - `ess` (`payslip`, `leave-permission`, `attendance`) menolak pengajuan/koreksi pada periode terkunci dan hanya menampilkan slip gaji yang sudah dirilis.
@@ -223,8 +252,7 @@ Setiap modul wajib memiliki file `docs/<sub-project>/qa/<kode-modul>-test.md` de
 
 ## 6. Pertanyaan Klarifikasi Paling Krusial
 
-Seluruh daftar pertanyaan terbuka yang ditunda untuk dibahas bersama tim kini dikelola terpusat di **[`docs/pending-decisions.md`](pending-decisions.md)** (keputusan arsitektur DB `P-01` & autentikasi `P-02` sudah disepakati; item terbuka `P-03` s.d. `P-20`):
-- Overlap, SLA, & delegasi approval (`P-03` s.d. `P-07`).
+Seluruh keputusan awal proyek (**`P-01` s.d. `P-17`**, **`P-19` s.d. `P-21`**) sudah **disepakati** dan diringkas di **[`docs/pending-decisions.md`](pending-decisions.md)**. Satu-satunya item yang sengaja ditunda adalah integrasi eksternal **`openapi` (`P-18`)** untuk fase berikutnya.
 - Mutasi/SP retroaktif & exit clearance (`P-08` s.d. `P-12`).
 - Siklus & aturan payroll v1 (`P-13` s.d. `P-17`).
 - Integrasi `openapi` fase berikutnya & keamanan dokumen RustFS (`P-18`, `P-19`).

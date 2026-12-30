@@ -11,19 +11,32 @@
 
 Sistem dibagi menjadi **3 sub-project terpisah** dengan urutan prioritas pengembangan: **1. `hrms` (kerangka utama)** → **2. `ess` (layanan mandiri agar tidak bottleneck di tim HR)** → **3. `openapi` (fase berikutnya, konektivitas sistem eksternal ke `hrms`)**.
 
-Strategi repository/build: `[TBD / PERLU DISKUSI]`.
+Strategi repository/build *(Disepakati)*: **Monorepo multi-module dengan Gradle (Groovy DSL: `build.gradle`, `settings.gradle`)** (`contracts/`, `hrms/`, `ess/`, dan nanti `openapi/`). Semua build & test berjalan lewat Gradle Wrapper (`./gradlew` di Ubuntu/macOS, `gradlew.bat` di Windows), dengan `gradlew` executable (`+x`) dan `.gitattributes` menjaga line ending `LF`. Dilarang hardcode path OS-spesifik (`\`/`/`); gunakan `Path.of(...)`. Setiap aplikasi tetap menghasilkan artifact/container terpisah saat deploy (DB user & Redis namespace masing-masing).
 
-| Sub-Project | Peran Teknis | Komunikasi |
-| :--- | :--- | :--- |
-| `hrms` | *(Prioritas 1)* Core backend & back-office web app (manajemen karyawan, payroll, absensi, shift, cuti, karier, SP, mutasi, exit clearance, master kalender/kebijakan, kompensasi & benefit dasar, audit/versioning, onboarding). | Terhubung ke DB utama (PostgreSQL 18), Redis, RustFS. **Tidak** memanggil `openapi` secara langsung. |
-| `ess` | *(Prioritas 2)* Mobile web app (responsive) untuk layanan mandiri karyawan & atasan (pengajuan, approval, absensi, notifikasi, slip gaji, saldo & rekap, delegasi). | *Disepakati (target 5.000 karyawan)*: 1 cluster PostgreSQL 18 dengan pemisahan schema & DB user least-privilege; semua mutasi/validasi kritikal melalui API internal `hrms` (`P-01`). **Tidak** memanggil `openapi` secara langsung. |
-| `openapi` | *(Prioritas 3 — Fase Berikutnya)* Gateway integrasi eksternal ke `hrms` (webhook, sinkronisasi pihak ketiga, partner API). | Terpisah dari `hrms` dan `ess`. Berbagi **kontrak data/DTO/event** yang disepakati bersama. |
+| Sub-Project / Modul | Root Package Java | Peran Teknis | Komunikasi |
+| :--- | :--- | :--- | :--- |
+| `contracts` | `hris.contracts` | Modul kontrak data/DTO/event `record` berversi (`hris.contracts.v1.*`) dan `contracts/openapi.yaml` (fase berikutnya). | Dependensi compile-time bersama; tidak berisi logika aplikasi/DB. |
+| `hrms` | `hris.hrms` | *(Prioritas 1)* Core backend & back-office web app (manajemen karyawan, payroll, absensi, shift, cuti, karier, SP, mutasi, exit clearance, master kalender/kebijakan, kompensasi & benefit dasar, audit/versioning, onboarding). | Terhubung ke DB utama (PostgreSQL 18), Redis, RustFS. **Tidak** memanggil `openapi` secara langsung. |
+| `ess` | `hris.ess` | *(Prioritas 2)* Mobile web app (responsive) untuk layanan mandiri karyawan & atasan (pengajuan, approval, absensi, notifikasi, slip gaji, saldo & rekap, delegasi). | *Disepakati (target 5.000 karyawan)*: 1 cluster PostgreSQL 18 dengan pemisahan schema & DB user least-privilege; semua mutasi/validasi kritikal melalui API internal `hrms` (`P-01`). **Tidak** memanggil `openapi` secara langsung. |
+| `openapi` | `hris.openapi` | *(Prioritas 3 — Fase Berikutnya)* Gateway integrasi eksternal ke `hrms` (webhook, sinkronisasi pihak ketiga, partner API). | Terpisah dari `hrms` dan `ess`. Berbagi **kontrak data/DTO/event** yang disepakati bersama. |
 
 ### Prinsip Pemisahan & Kontrak Data
 - `hrms` dan `ess` **dilarang** memiliki dependensi kode langsung ke `openapi`, dan tidak boleh memanggil endpoint `openapi` secara langsung.
 - Pertukaran data lintas sub-project menggunakan kontrak DTO/event berversi (mis. modul/artefak kontrak bersama `contracts` — mekanisme packaging & transport `[TBD / PERLU DISKUSI]`: REST internal, message broker, atau outbox table).
 - Perubahan breaking pada DTO/event wajib melalui versioning eksplisit (mis. `v1`, `v2`) dan didokumentasikan sebelum diimplementasikan.
 - **Pola Transactional Outbox** direkomendasikan untuk publikasi event lintas sub-project agar konsisten dengan transaksi database lokal (`[TBD / PERLU DISKUSI]`: penggunaan outbox vs broker spesifik).
+
+### Model Multi-Tenant, Multi-Company & Modularitas *(Disepakati — Fondasi 4 Skenario)*
+Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 perusahaan, (2) group lintas perusahaan, (3) perusahaan outsourcing (penempatan ke beberapa klien), dan (4) konsultan payroll (*Payroll Only*).
+
+- **Hierarki isolasi**: `tenant` (batas isolasi tertinggi pelanggan/grup/konsultan) → `company` (entitas hukum/klien, mis. tipe `INTERNAL` atau `CLIENT`).
+- **Pemisahan data karyawan 3 lapis** *(wajib sejak desain skema awal)*:
+  - `person`: identitas unik orang (nama, NIK, kontak, dokumen pribadi).
+  - `employment`: hubungan kerja resmi dengan `employer_company_id` (kontrak, gaji/payroll, pajak/BPJS).
+  - `assignment`: penempatan kerja aktif pada `work_company_id` / klien (unit, jabatan, lokasi, shift, atasan).
+- **Modularitas & *Feature Flags / Module Toggle***: modul `payroll` harus dapat berjalan *standalone* (hanya bergantung pada master karyawan & kompensasi minimal, dengan input absensi via import/rekap) tanpa memaksa modul HR lain atau `ess` aktif.
+- **Isolasi & UI adaptif**: setiap query, RBAC (*data scoping*), audit log, dan object key RustFS wajib terikat `tenant_id` (dan `company_id` sesuai hak akses). Pada UI, jika `tenant` hanya memiliki 1 `company`, pemilih perusahaan/klien disembunyikan agar UX tetap sederhana.
+- **Catatan**: fondasi skema & *feature toggle* disiapkan sejak awal, sedangkan pengembangan UI & QA khusus tiap skenario dilakukan bertahap (prioritas skenario pertama & detail multi-`employment`/pajak: lihat `docs/pending-decisions.md` `P-21`).
 
 ---
 
@@ -33,7 +46,7 @@ Strategi repository/build: `[TBD / PERLU DISKUSI]`.
 | :--- | :--- | :--- |
 | Bahasa Backend | **Java 25** | Manfaatkan fitur modern Java secara konsisten (lihat bagian 2.1). |
 | Framework Backend | **Spring Boot** | Versi minor/patch spesifik yang kompatibel penuh dengan Java 25 `[TBD / PERLU DISKUSI]`. |
-| Frontend | **HTML5, Vanilla CSS (responsive), Vanilla JS (ES6+)** | Tanpa framework JS berat; mobile-first khusus `ess`. Konvensi template engine (Thymeleaf / static SPA / server-side fragment) `[TBD / PERLU DISKUSI]`. |
+| Frontend | **Thymeleaf Shell (Hybrid) + HTML5, Vanilla CSS (responsive), Vanilla JS ES6+ Modular** | *Disepakati (pola 1-ke-1)*: Thymeleaf merender *shell* awal (`login`, `error`, `index`, CSRF meta, menu RBAC & *feature toggle*); seluruh konten menu menggunakan `<template data-tpl="...">` terpisah dari JS + `fetch()` JSON. Tanpa framework JS berat; mobile-first khusus `ess`. |
 | Database Relasional | **PostgreSQL 18** | Skema, isolasi multi-schema/multi-DB antar sub-project `[TBD / PERLU DISKUSI]`. |
 | Cache / Session / Lock | **Redis** | Session/token revocation, caching master data, rate limiting, dan/atau distributed lock (`[TBD / PERLU DISKUSI]`: peran pasti Redis vs DB lock). |
 | Object Storage | **RustFS** | Penyimpanan dokumen sensitif (KTP, KK, foto profil, dokumen SP, lampiran izin, slip gaji PDF, dll.). Kompatibilitas S3 API `[TBD / PERLU DISKUSI]`. |
@@ -45,18 +58,51 @@ Strategi repository/build: `[TBD / PERLU DISKUSI]`.
 - Gunakan **Virtual Threads** untuk workload I/O-bound (query DB, Redis, RustFS) bila kompatibel dengan pool koneksi & library yang dipilih (`[TBD / PERLU DISKUSI]`: konfigurasi sizing pool koneksi DB & pinning check).
 - Gunakan `java.time` (`Instant`, `LocalDate`, `LocalDateTime`, `ZonedDateTime`, `ZoneId`) secara ketat; simpan timestamp audit & transaksi dalam UTC (`TIMESTAMPTZ`), dan lakukan konversi zona waktu berdasarkan konfigurasi perusahaan/lokasi kerja (`[TBD / PERLU DISKUSI]`).
 - Gunakan `BigDecimal` dengan skala & aturan pembulatan eksplisit untuk semua perhitungan nominal uang/payroll; dilarang memakai `float`/`double`.
+- Jaga *null type safety* pada kode Java (gunakan `Objects.requireNonNull(...)`, `Optional.ofNullable(...)`, atau `@NonNull`/`@Nullable` saat memanggil API Spring Data JPA seperti `save`, `findById`, `deleteById`, dan `existsById`).
 
-### 2.2 Konvensi Frontend (HTML5 / Vanilla CSS / ES6+)
-- Gunakan HTML5 semantik dan atribut aksesibilitas dasar (`aria-*`, `label`, fokus keyboard).
-- Vanilla CSS dengan CSS Custom Properties (`:root`), layout modern (`flex`/`grid`), serta pendekatan responsive mobile-first terutama untuk `ess`.
-- Vanilla JS ES6+ menggunakan ES Modules (`type="module"`), `async/await`, tanpa manipulasi DOM berbasis `innerHTML` untuk data untrusted (gunakan `textContent` / DOM API aman).
-- Tidak ada inline script atau inline event handler yang bertentangan dengan Content Security Policy (CSP).
+### 2.2 Konvensi Frontend — Hybrid Thymeleaf Shell & Modular 1-ke-1 *(Disepakati)*
+- **Pembagian Render (Hybrid)**:
+  - **Thymeleaf (server)** hanya merender *shell* awal (`login.html`, `error.html`, dan kerangka `index.html`: navbar, sidebar yang sudah tersaring RBAC & *feature toggle*, konteks sesi ringan seperti `company_count`, serta `<meta>` **CSRF token**).
+  - **Browser (Vanilla JS ES6+)** merender seluruh konten menu (grid, filter, form, Dialog View, Dialog Edit, workflow) via `fetch()` JSON ke endpoint backend.
+- **Pemisahan 1-ke-1 HTML & JS (tanpa inline HTML di JS)**:
+  - Markup per menu disimpan di `src/main/resources/static/views/menus/<namaMenu>.html` menggunakan `<template data-tpl="...">` (`filter`, `actions`, `view`, `detail`, `form`, `modal`, `col-*`).
+  - Logika bisnis, event handler, dan `fetch()` per menu disimpan di `src/main/resources/static/js/menus/<namaMenu>.js` (ES Modules `import`/`export`, `const`/`let`, tanpa `var`).
+  - Helper bersama di `static/js/core/`: `template.js` (`renderTemplate`, `renderList`, `fillForm`), `format.js` (formatter lintas menu; formatter spesifik menu lewat hook `formatCell(...)`), dan `ui.js` (*searchable combobox*, dialog, toast).
+  - Helper `fetch()` wajib otomatis menyertakan header **CSRF token** dari `<meta>` dan menangani respons `401` (redirect ke `/login`).
+- **Keamanan & Aksesibilitas**:
+  - Gunakan HTML5 semantik & atribut aksesibilitas dasar (`aria-*`, `label`, fokus keyboard), serta Vanilla CSS Custom Properties (`:root`) dengan `flex`/`grid`.
+  - **Dilarang** memakai `innerHTML`, `outerHTML`, `insertAdjacentHTML`, atau `document.write` untuk data dari API/input user; gunakan `textContent`, `new Option(...)`, atau escaping via `template.js`.
+  - Tidak ada inline script atau inline event handler yang bertentangan dengan CSP.
+- **Standar Grid, Dialog View & Dialog Edit (`hrms`)**:
+  - **Grid**: tanpa kolom aksi; akses **View/Detail** ditaruh sebagai hyperlink (`grid-view-link`) pada kolom nama/judul utama (opsional *row click*). Perataan kolom:
+    - Kolom single **status (badge)**, **checkbox**, dan **integer/jumlah (`sum`/count)**: **rata tengah (`text-align: center`)**.
+    - Kolom **desimal / uang**: **rata kanan (`text-align: right`)**, **tanpa simbol mata uang** di dalam sel (informasi mata uang cukup di header kolom bila diperlukan).
+  - **Dialog View**: tombol **Edit** & aksi workflow (**Approve**, **Return/Revisi**, **Reject**) di **bawah tengah** footer sesuai status & RBAC (`Approve` = *success*, `Edit` = *primary/secondary*, `Return` = *warning/outline*, `Reject` = *danger/outline*). **Return** & **Reject** wajib alasan/catatan untuk audit trail. Tutup lewat ikon `×`, `Esc`, atau klik *backdrop* (tanpa tombol Close di bawah kanan).
+  - **Dialog Edit**: **Edit** mengganti modal aktif tanpa kedipan *backdrop* (hormati `prefers-reduced-motion`). Tombol **Hapus** di kiri bawah (wajib konfirmasi; disembunyikan saat *Create* / tanpa izin); **Batal** & **Simpan** di kanan bawah. Saat **Simpan**: disable + indikator *"Menyimpan..."* → simpan ke server → refresh grid → tutup dialog (jika error `400`/`409`, tetap buka & tampilkan error). Proteksi form *dirty* saat keluar/*backdrop*.
+  - **Filter Collapsible & Paginasi Mobile**: panel filter default terlipat dengan badge jumlah filter aktif; paginasi mobile (`< 768px`) ringkas 1 baris (`rows/page`, rentang kompak, `<` / `>`).
+  - **Master Bervolume Besar**: dilarang memakai `<select>` biasa tanpa pencarian untuk `Employee`, `Company/Client`, `Unit`, `Position`, `Shift`, `PayGroup`, dan `PayrollComponent`; wajib gunakan ***searchable combobox***.
+- **Standar Interaksi, Konfirmasi & UX**:
+  - **Konfirmasi Custom**: semua aksi penting/destruktif (`Delete`, `Reject`, `Return/Revisi`, `Approve` batch/kritis, `Cancel`, `Lock/Reopen Payroll`, `Publish Slip`, `Revoke Akses Exit`) wajib memakai **custom dialog konfirmasi** (dilarang `window.alert()` / `window.confirm()`). Untuk aksi berdampak besar (`Lock Payroll`, `Reopen`, `Publish Slip`), tampilkan ringkasan dampak sebelum eksekusi.
+  - **Busy / Loading State Seragam**: seluruh tombol proses mutasi (`Save`, `Approve`, `Reject`, `Return`, `Delete`, `Lock`, `Reopen`, `Publish`, `Upload`, `Clock-IN/OUT`) saat diklik wajib di-**disable** (beserta tombol lain yang berkonflik), ganti teks menjadi progres (*"Menyimpan..."*, *"Memproses..."*, *"Menghapus..."*, *"Mengunggah..."*), set `aria-busy="true"`, dan ubah **`cursor: wait`**. Jika gagal (`400`/`409`/`500`/timeout), kembalikan tombol & kursor ke normal tanpa menutup dialog.
+  - **Toast Notification**: wajib diposisikan di **atas tengah (`top-center`)** layar (bukan di pinggir agar selalu terlihat). Pesan sukses otomatis hilang ~3–5 detik; pesan error tetap tampil sampai ditutup pengguna.
+  - **Validasi Inline & State Layar**: tandai field error langsung dan fokus ke field error pertama; sediakan indikator *loading* saat memuat data serta *empty state* ramah (+ tombol *Reset Filter* bila hasil pencarian kosong).
+  - **Keyboard, Modal Stack & Mobile Touch**: dikelola terpusat di `static/js/core/ui.js`:
+    - **`Ctrl+S` / `Cmd+S`**: `preventDefault()`, memicu tombol **Simpan** pada dialog paling atas yang aktif dalam mode *Create/Edit* dan tidak sedang *disabled/busy*.
+    - **`Esc` (*Modal Stack*)**: menutup **hanya lapisan paling atas** (prioritas: tutup dropdown *searchable combobox* terbuka dulu → hormati konfirmasi *"Buang perubahan?"* bila form *dirty* → tutup dialog teratas sehingga kembali ke dialog sebelumnya).
+    - Kembalikan fokus ke pemicu setelah dialog ditutup, `aria-label` untuk tombol ikon, target sentuh minimal **`44×44 px`** di `ess`, serta tombol **Coba Lagi** saat jaringan putus/timeout (aman berkat `Idempotency-Key`).
+- **Adaptasi `ess` (Mobile-First)**: tetap menggunakan pemisahan 1-ke-1 HTML/JS yang sama, namun tampilan list & dialog pada layar `< 768px` memakai layout *card* / *bottom sheet* / *full-screen dialog* (bukan hanya modal desktop).
+- **UI Adaptif 4 Skenario**: bila `tenant` hanya memiliki 1 `company`, sembunyikan *picker* `Company/Client`; modul yang nonaktif lewat *feature toggle* (mis. mode *Payroll Only*) tidak ditampilkan di sidebar.
 
-### 2.3 Konvensi Database & Flyway
-- Penamaan migration: `V<YYYYMMDDHHMM>__<deskripsi_singkat>.sql` atau sequential `V1__...` (`[TBD / PERLU DISKUSI]`: standar penamaan & pemisahan folder migration per sub-project).
-- Migration yang sudah dijalankan di lingkungan bersama **immutable** (tidak boleh diedit; perubahan baru wajib file baru).
-- Wajib ada migration terpisah untuk constraint unik/idempotency key, index query utama, dan tabel audit.
-- Strategi backup, retention, dan partisi tabel besar (absensi, audit log) `[TBD / PERLU DISKUSI]`.
+### 2.3 Konvensi Database, Single Source of Truth & Flyway *(Disepakati)*
+- **Lokasi migration terpusat (`shared-db/migrations/`)** dengan isolasi per schema/DB user:
+  - `shared-db/migrations/hrms/` — hanya dijalankan oleh **`hrms`** (DB user `hrms`).
+  - `shared-db/migrations/ess/` — hanya dijalankan oleh **`ess`** (DB user `ess`).
+  - *(Fase berikutnya)* `shared-db/migrations/openapi/` bila `openapi` membutuhkan tabel log/outbox/webhook sendiri.
+- **Standar Primary Key**: wajib integer — **`BIGINT GENERATED BY DEFAULT AS IDENTITY`** sebagai standar tabel utama/transaksi (atau `SMALLINT`/`INTEGER` untuk tabel referensi kecil). Dilarang memakai `VARCHAR`/`CHAR`/UUID string sebagai PK agar index & `JOIN` tetap efisien. Kode bisnis (`employee_code`, `company_code`, `component_code`, dll.) tetap `VARCHAR` dengan `UNIQUE (tenant_id, ...)`. **Pengecualian non-PK**: `Idempotency-Key` dan object key **RustFS** tetap memakai UUID acak.
+- **Dokumentasi skema wajib**: setiap tabel baru wajib disertai `COMMENT ON TABLE ...`, dan kolom-kolom penting wajib disertai `COMMENT ON COLUMN ...`.
+- **Kontrak API (`contracts/`)**: modul Gradle `contracts/` menjadi *single source of truth* untuk DTO/event `record` berversi (`hrms ↔ ess`), dan `contracts/openapi.yaml` disiapkan untuk fase `openapi`.
+- Penamaan migration: sequential `V1__...`, `V2__...` (atau `V<YYYYMMDDHHMM>__<deskripsi_singkat>.sql` bila tim menghendaki timestamp). Migration yang sudah dijalankan di lingkungan bersama **immutable** (tidak boleh diedit; perubahan baru wajib file baru).
+- Wajib ada constraint unik/idempotency key, index query utama, dan tabel audit. Strategi backup, retention, dan partisi tabel besar (absensi, audit log) `[TBD / PERLU DISKUSI]`.
 
 ---
 
@@ -71,13 +117,14 @@ Strategi repository/build: `[TBD / PERLU DISKUSI]`.
 - Terapkan rate limiting & temporary lockout pada endpoint login berbasis Redis untuk mitigasi brute force/credential stuffing.
 
 ### 3.2 Validasi Input & Kontrak API
-- Validasi ketat di batas API (server-side) menggunakan Bean Validation dan aturan bisnis eksplisit (tipe, panjang, format, rentang tanggal, enum valid).
+- Validasi ketat di batas API (server-side) menggunakan Bean Validation (`@Valid`) dan aturan bisnis eksplisit (tipe, panjang, format, rentang tanggal, enum valid).
+- **Anti Mass Assignment**: wajib gunakan DTO/`record` eksplisit untuk request body; dilarang *bind* entity JPA langsung ke controller.
 - Tolak field tak dikenal bila sesuai kebijakan keamanan payload.
-- Terapkan batas ukuran request body dan batas upload file (ekstensi, MIME type aktual/magic bytes, ukuran maksimum — batas pasti `[TBD / PERLU DISKUSI]`).
+- Terapkan batas ukuran request body dan batas upload file sesuai kebijakan **`P-19`** (default configurable: foto profil 2 MB, dokumen 5 MB, import payroll 10 MB; validasi ekstensi & magic bytes/MIME aktual).
 - Untuk `openapi`: wajib autentikasi API client (API key/OAuth2/mTLS `[TBD / PERLU DISKUSI]`), signature verification untuk webhook, dan rate limiting berbasis Redis.
 
 ### 3.3 Proteksi Injeksi, XSS, & CSRF
-- **SQL Injection**: wajib parameterized query / prepared statement / ORM binding; dilarang konkatenasi string SQL dari input pengguna.
+- **SQL Injection**: wajib parameterized query / prepared statement / ORM binding; dilarang konkatenasi string SQL dari input pengguna. Dynamic `ORDER BY` / filter nama kolom pada grid wajib memakai **whitelist eksplisit**.
 - **XSS**: output encoding di server & client; di Vanilla JS gunakan `textContent`/escaping; terapkan header `Content-Security-Policy (CSP)`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, dan `Strict-Transport-Security (HSTS)` di environment HTTPS.
 - **CSRF**: wajib aktif untuk autentikasi berbasis cookie (synchronizer token / double-submit + atribut `SameSite`); verifikasi header `Origin`/`Referer` pada endpoint mutasi.
 - **Error Handling**: jangan mengekspos stack trace, detail SQL, path internal, atau informasi sensitif pada response API/UI. Gunakan kode error terstruktur dan correlation ID.
@@ -85,9 +132,9 @@ Strategi repository/build: `[TBD / PERLU DISKUSI]`.
 ### 3.4 Isolasi Akses File & Dokumen Sensitif (RustFS)
 - Semua dokumen sensitif (KTP, KK, NPWP, kontrak, SP, foto profil, lampiran medis/izin, slip gaji) disimpan di **bucket privat** RustFS (tidak pernah public read).
 - Gunakan **object key acak/non-guessable** (mis. UUID + prefix kategori/tenant), **jangan** gunakan NIK, nama file asli, atau path yang memuat PII langsung.
-- Akses download/preview wajib melalui otorisasi backend: streaming proxy terotorisasi atau pre-signed URL berumur pendek (durasi TTL `[TBD / PERLU DISKUSI]`).
-- Sanitasi nama file saat ditampilkan/diunduh (`Content-Disposition: attachment` untuk file non-inline, pencegahan path traversal).
-- Pemindaian malware/antivirus pada upload dan enkripsi at-rest/key management `[TBD / PERLU DISKUSI]`.
+- Akses download/preview wajib melalui otorisasi backend: **streaming proxy terotorisasi** sebagai default (disepakati — `P-19`), atau pre-signed URL berumur pendek (**TTL 60–120 detik** bila diperlukan).
+- Batas ukuran & validasi upload default (*configurable*): foto profil **maks 2 MB** (`jpg/jpeg/png/webp`), dokumen **maks 5 MB** (`pdf/jpg/jpeg/png`), batch import payroll **maks 10 MB** (`csv/xlsx`), dengan verifikasi **magic bytes/MIME aktual**.
+- Malware scan (mis. **ClamAV**) & enkripsi level kolom PII (`NIK`, `NPWP`, `nomor rekening` — **AES-256-GCM + `key_version` + *blind index* HMAC**) bersifat **configurable saat runtime** (bukan saat build) sesuai kebijakan klien. Lihat panduan operasional di [`docs/enkripsi-data.md`](docs/enkripsi-data.md).
 
 ### 3.5 Audit Trail & Logging
 - Catat setiap aksi sensitif dan perubahan data kritikal: autentikasi/gagal login, perubahan RBAC, mutasi data karyawan, SP, mutasi jabatan, approval/delegasi, akses/download dokumen sensitif, perubahan master kebijakan, dan seluruh siklus payroll (draft, lock, posting, reopen).
@@ -97,6 +144,7 @@ Strategi repository/build: `[TBD / PERLU DISKUSI]`.
 
 ### 3.6 Manajemen Secret
 - Dilarang menyimpan kredensial DB, Redis, RustFS, signing key, atau API key di source code, file konfigurasi yang di-commit, atau image container.
+- Pastikan `.gitignore` selalu diperbarui agar file sensitif (`.env`, `*.key`, `*.pem`, `*.p12`, `*.jks`, `application-secret.*`, dll.) tidak pernah masuk ke repository.
 - Gunakan environment variable atau secret manager terpusat (`[TBD / PERLU DISKUSI]`: Vault, KMS cloud, Docker/K8s Secrets, dll.).
 - Rotasi berkala untuk secret/key dan pemisahan penuh secret antar environment (`dev`, `staging`, `prod`).
 
@@ -120,6 +168,12 @@ Strategi repository/build: `[TBD / PERLU DISKUSI]`.
 - Setelah periode berstatus `LOCKED` atau `CLOSED`, seluruh mutasi yang memengaruhi tanggal dalam periode tersebut (koreksi absensi, approval retroaktif, perubahan komponen payroll, mutasi efektif mundur) wajib ditolak secara deterministik kecuali melalui alur reopen resmi berotorisasi dan tercatat di audit log (detail bisnis di [`docs/business-rules.md`](docs/business-rules.md)).
 - Untuk menghindari race condition saat proses lock/generate payroll berjalan, gunakan lock eksklusif per `(company_id/entitas, period_id)` (advisory lock PostgreSQL atau Redis distributed lock — pilihan akhir `[TBD / PERLU DISKUSI]`).
 
+### 4.4 Kesiapan Horizontal Scaling
+- **Stateless Application Tier**: dilarang menyimpan session, cache penting, file upload, atau antrean kerja hanya di memori instance (*in-memory*) maupun disk lokal agar aman berjalan multi-instance di balik load balancer.
+- **Session & Dokumen Terpusat**: session `hrms`/`ess` terpusat di **Redis** (`P-02`); seluruh dokumen sensitif (KTP, KK, SP, lampiran, slip gaji PDF) disimpan di **RustFS** (`P-19`).
+- **Concurrency Terpusat**: dilarang mengandalkan `synchronized` / *in-memory lock* untuk konsistensi lintas request; gunakan constraint DB, `Idempotency-Key`, `@Version`, serta PostgreSQL advisory lock / Redis distributed lock.
+- **Scheduled Job Terdistribusi**: semua job terjadwal (reminder/eskalasi SLA `P-06`, kedaluwarsa SP `P-10`, pencabutan akses pasca exit `P-12`, jadwal publish slip gaji `P-16`, dan migrasi *re-encrypt* `P-19`) wajib dilindungi ***distributed lock*** (mis. **ShedLock** berbasis PostgreSQL/Redis) agar tidak berjalan ganda di multi-instance.
+
 ---
 
 ## 5. Observability, Testing Teknis, & Deployment
@@ -135,8 +189,8 @@ Strategi repository/build: `[TBD / PERLU DISKUSI]`.
 > Daftar lengkap item yang masih ditunda dicatat di [`docs/pending-decisions.md`](docs/pending-decisions.md).
 > Topologi DB `hrms`–`ess` (`P-01`) dan model auth/sesi (`P-02`) sudah **disepakati**.
 
-1. `[TBD / PERLU DISKUSI]` Strategi repository & build: monorepo multi-module (Maven/Gradle) atau multi-repo terpisah untuk `hrms`, `ess`, `openapi`, dan `contracts`.
-2. `[TBD / PERLU DISKUSI]` Arsitektur frontend: server-side rendering (mis. Thymeleaf + Vanilla JS/CSS) vs static HTML/JS/CSS yang memanggil REST API.
-3. `[TBD / PERLU DISKUSI]` Konfigurasi multi-tenant / multi-company / multi-zona waktu pada PostgreSQL 18 dan RustFS.
+1. Strategi repository & build sudah **disepakati**: **monorepo multi-module dengan Gradle** (`contracts/`, `hrms/`, `ess/`, nanti `openapi/`).
+2. Arsitektur frontend sudah **disepakati**: **Hybrid Thymeleaf Shell + Modular 1-ke-1 Vanilla HTML (`<template data-tpl="...">`) / Vanilla CSS / Vanilla JS (ES6+)** dengan `fetch()` JSON.
+3. Strategi multi-zona waktu & prioritas 4 skenario (`P-21`) sudah **disepakati**: simpan timestamp dalam UTC (`TIMESTAMPTZ`) + kolom `timezone` IANA per `company`/lokasi kerja; fokus UI/QA v1 dimulai dari **1 Perusahaan** (+ uji dasar *Payroll Only* standalone) dengan fondasi `tenant` → `company` + `person`/`employment`/`assignment` + *module toggle*. Konsolidasi pajak/BPJS untuk >1 `employment` lintas `company` dibahas pada fase lanjut bila diperlukan.
 4. `[TBD / PERLU DISKUSI]` *(Fase berikutnya)* Pola komunikasi asinkron `hrms`–`openapi`, standar autentikasi partner, rate limit, dan webhook signing (`P-18`).
-5. `[TBD / PERLU DISKUSI]` Keamanan dokumen RustFS (TTL download URL, antivirus scan upload) dan strategi enkripsi data sensitif level kolom (`P-19`).
+5. Keamanan dokumen RustFS & enkripsi kolom (`P-19`) sudah **disepakati** — detail teknis & SOP rotasi/backup kunci ada di [`docs/enkripsi-data.md`](docs/enkripsi-data.md).
