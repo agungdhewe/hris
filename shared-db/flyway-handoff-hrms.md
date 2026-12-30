@@ -12,9 +12,9 @@
 
 - **File**: **`shared-db/hrms/migrations/V1__init_foundation.sql`**
 - **Schema / DB User**: `hrms` (riwayat migrasi: `hrms.flyway_schema_history`).
-- **Daftar tabel wajib Gelombang 1 (26 tabel — diperbarui hasil review)**:
+- **Daftar tabel wajib Gelombang 1 (28 tabel — diperbarui hasil review & `auth-onboarding`)**:
   - **Organisasi & Kebijakan**: `tenant`, `company`, `tax_office`, `site`, `site_umk_history`, `module_toggle`, `holiday_calendar`, `pay_group`, `policy_setting`, `disciplinary_level_policy`, `exit_clearance_template`, **`org_unit`**, **`job_position`**, **`announcement`**.
-  - **Karyawan, Akun & Dokumen**: `user_account`, `role_assignment` *(lengkap `scope_unit_id`)*, `person`, `person_emergency_contact`, `person_document`, `employment`, `employment_bank_account`, `assignment` *(`manager_user_account_id` → `user_account`, FK `unit_id`/`position_id`)*.
+  - **Karyawan, Akun, Onboarding & Dokumen**: `user_account`, `role_assignment` *(lengkap `scope_unit_id`)*, **`user_invitation`**, **`password_reset_token`**, `person`, `person_emergency_contact`, `person_document`, `employment`, `employment_bank_account`, `assignment` *(`manager_user_account_id` → `user_account`, FK `unit_id`/`position_id`)*.
   - **Audit & Infrastruktur**: `audit_log` *(`actor_type` + PK `(event_id, occurred_at)`)*, `idempotency_key`, `notification_outbox`, `shedlock`.
 - **Migrasi lanjutan (mengacu lengkap ke `docs/hrms/database-schema.md`)**:
   - `V2__wave2_shift_attendance_leave.sql` (Gelombang 2: `shift`, `shift_pattern`, `shift_assignment`, `site_geofence`, `qr_kiosk_device`, `attendance_*` *(termasuk `external_device_id`, `verification_method`, `ip_address`, `user_agent`, `server_received_at`)*, `break_log`, `overtime_entry`, `leave_*` *(termasuk `min_balance_allowed`)*, `approval_*` *(merujuk `user_account(id)`)*). **Catatan deferred FK**: jangan pasang FK `payroll_period_id` di `V2`; tambahkan lewat `ALTER TABLE ... ADD CONSTRAINT` di `V4` (`F-HIGH-02`).
