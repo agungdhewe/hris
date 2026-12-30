@@ -9,7 +9,7 @@
 
 ## 1. Target File Migrasi
 
-- **File**: **`shared-db/migrations/ess/V1__init_ess.sql`**
+- **File**: **`shared-db/ess/migrations/V1__init_ess.sql`**
 - **Schema / DB User**: `ess` (riwayat migrasi: `ess.flyway_schema_history`).
 - **Daftar tabel wajib (4 tabel — state UI lokal ringan)**:
   - `ess_user_preference`

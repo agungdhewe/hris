@@ -10,7 +10,7 @@
 
 ## 1. Target File Migrasi (Gelombang 1 — Fondasi)
 
-- **File**: **`shared-db/migrations/hrms/V1__init_foundation.sql`**
+- **File**: **`shared-db/hrms/migrations/V1__init_foundation.sql`**
 - **Schema / DB User**: `hrms` (riwayat migrasi: `hrms.flyway_schema_history`).
 - **Daftar tabel wajib Gelombang 1 (26 tabel — diperbarui hasil review)**:
   - **Organisasi & Kebijakan**: `tenant`, `company`, `tax_office`, `site`, `site_umk_history`, `module_toggle`, `holiday_calendar`, `pay_group`, `policy_setting`, `disciplinary_level_policy`, `exit_clearance_template`, **`org_unit`**, **`job_position`**, **`announcement`**.

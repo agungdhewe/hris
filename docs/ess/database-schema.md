@@ -1,7 +1,7 @@
 # Database Schema — `ess` (State UI Lokal Ringan)
 
 > **Catatan *Single Source of Truth***: dokumen ini adalah ringkasan desain schema `ess`.
-> Sumber kebenaran aktual yang dieksekusi PostgreSQL 18 adalah file migrasi Flyway di **`shared-db/migrations/ess/V*.sql`**.
+> Sumber kebenaran aktual yang dieksekusi PostgreSQL 18 adalah file migrasi Flyway di **`shared-db/ess/migrations/V*.sql`**.
 
 ## Prinsip Isolasi Schema `ess` (`P-01`, `H-04`)
 1. **Schema**: `ess` (DB user `ess` — **dilarang** melakukan query lintas schema ke `hrms`).

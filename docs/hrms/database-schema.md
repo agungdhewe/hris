@@ -1,7 +1,7 @@
 # Database Schema — `hrms` (Gelombang 1–4 Lengkap)
 
 > **Catatan *Single Source of Truth***: dokumen ini adalah **peta relasi (ERD) & ringkasan desain** untuk manusia dan AI agent.
-> Sumber kebenaran aktual yang dieksekusi PostgreSQL 18 adalah file migrasi Flyway di **`shared-db/migrations/hrms/V*.sql`** (wajib disinkronkan bila ada perubahan skema).
+> Sumber kebenaran aktual yang dieksekusi PostgreSQL 18 adalah file migrasi Flyway di **`shared-db/hrms/migrations/V*.sql`** (wajib disinkronkan bila ada perubahan skema).
 
 ## Konvensi Wajib Seluruh Tabel `hrms`
 1. **Schema**: `hrms` (DB user `hrms` — tanpa akses/query lintas ke schema `ess`, `P-01`).
