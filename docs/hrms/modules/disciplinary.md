@@ -62,7 +62,7 @@ Mengelola penerbitan, masa berlaku, pencabutan resmi (`REVOKED`), kedaluwarsa ot
 ## 5. Idempotency, Lock Period & Konkurensi
 
 - **Idempotency**: wajib `Idempotency-Key` pada `POST` penerbitan SP dan aksi `REVOKED`.
-- **Konkurensi**: optimistic locking (`@Version`) pada `disciplinary_record`; job harian `EXPIRED` dilindungi **ShedLock**.
+- **Konkurensi**: optimistic locking (`@Version`) pada `disciplinary_record`; job `EXPIRED` berjalan **setiap 1 jam** (idempotent, dilindungi **ShedLock**, evaluasi berdasarkan **`site.timezone`** — `F-MED-05`).
 - **Dampak Lock Period**: sesuai `BR-DSC-03` (`P-08`).
 
 ---

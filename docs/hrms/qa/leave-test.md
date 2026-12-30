@@ -16,6 +16,7 @@
 | **TC-LV-P05** | `BR-LV-05` | Alur `Minta Revisi` (`REQUEST_REVISION` → `NEED_REVISION`) | Atasan klik `Minta Revisi` + alasan → karyawan perbaiki → submit ulang → `APPROVED`. | Status `NEED_REVISION` mengunci tanggal & saldo; setelah disubmit ulang kembali `PENDING` lalu `APPROVED`. |
 | **TC-LV-P06** | `BR-LV-06` | `BACKDATE` dalam batas & eskalasi `OVERDUE` | Ajukan izin H-2 (batas 3 hari kerja); biarkan SLA lewat. | Muncul badge `BACKDATE`; saat SLA lewat berubah `OVERDUE`, kirim reminder, dan eskalasi ke penerima checklist (`ACTIONABLE_APPROVE`). |
 | **TC-LV-P07** | `BR-LV-08` | Pembatalan cuti `APPROVED` sebelum hari-H | Karyawan ajukan batal cuti → atasan approve. | Status menjadi `CANCELLED`; saldo `used` dikembalikan lewat ledger `REVERSAL`. |
+| **TC-LV-P08** | `BR-LV-01`, `BR-LV-06` | `BY_SHIFT_SCHEDULE` vs `CALENDAR_DAYS` & multi-level approval (2 level) | Ajukan cuti tahunan (shift) & cuti melahirkan (kalender) >3 hari. | Jumlah hari dihitung akurat sesuai basis; item melewati level 1 & level 2 sebelum `APPROVED`. |
 
 ---
 

@@ -87,8 +87,8 @@ openssl rand -base64 32
 3. Jalankan job migrasi *re-encrypt* bertahap (`key_version = 'v1'` → `'v2'`, idempotent, batch kecil).
 4. Setelah verifikasi **0 baris** tersisa di `'v1'`, arsipkan/cabut `V1` dari runtime (tetap simpan di arsip recovery selama backup DB lama masih dalam retensi).
 
-### B. Rotasi `FIELD_BLIND_INDEX_KEY` (`C-03`)
-1. Pasang `FIELD_BLIND_INDEX_KEY_V2` sambil mempertahankan `V1`, lalu aktifkan mode ***dual-lookup*** (cek duplikat/pencarian mencocokkan hash `v1` dan `v2`).
+### B. Rotasi `FIELD_BLIND_INDEX_KEY` (`C-03`, `F-HIGH-05`)
+1. Pasang `FIELD_BLIND_INDEX_KEY_V2` sambil mempertahankan `V1`, lalu aktifkan mode ***dual-lookup*** (cek duplikat/pencarian mencocokkan hash `v1` dan `v2`, **diserialisasi dengan `pg_advisory_xact_lock` berbasis `tenant_id`** selama jendela transisi agar dua request paralel dengan NIK sama tidak lolos bersamaan).
 2. Ubah `FIELD_BLIND_INDEX_ACTIVE_KEY_VERSION=v2` untuk penulisan baru.
 3. Jalankan job *re-hash* bertahap untuk memperbarui baris `blind_index_key_version = 'v1'` → `'v2'`.
 4. Setelah **0 baris** tersisa di `'v1'`, matikan *dual-lookup* dan arsipkan `V1`.

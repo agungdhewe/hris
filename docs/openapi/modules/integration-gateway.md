@@ -33,7 +33,7 @@ Menjadi pintu masuk tunggal (*API Gateway*) bagi seluruh sistem eksternal ke HRI
 
 ## 3. Aturan Bisnis & Validasi
 
-- **`BR-IGW-01` — Wajib `company_code` (`P-18`)**: Seluruh 3 endpoint v1 wajib menyertakan parameter **`company_code`** yang divalidasi server-side terhadap `tenant_id` dan `allowed_company_ids` milik API client (gagal → `403 Forbidden`).
+- **`BR-IGW-01` — Wajib `company_code` (`P-18`, `F-CRIT-05`)**: Seluruh 3 endpoint v1 wajib menyertakan parameter **`company_code`** yang divalidasi server-side terhadap `tenant_id` dan `allowed_company_ids` milik API client (gagal → `403 Forbidden`). Pada skenario *outsourcing*: `/attendance/employees` mencocokkan `work_company_id` bila tipe `company` adalah `CLIENT` (dan `employer_company_id` bila `INTERNAL`); `/employees/resigned` mencocokkan `employer_company_id` (dan dapat diakses klien untuk berakhirnya penempatan `work_company_id` miliknya).
 - **`BR-IGW-02` — OAuth2 & IP Allowlist**: Access token berumur pendek (5–15 menit) dengan scope ketat per endpoint. IP Allowlist aktif default untuk server ber-IP statis dan *configurable* per client (opsi **mTLS** untuk IP dinamis).
 - **`BR-IGW-03` — Rate Limiting Redis**: Batas request *configurable* per `client_id` & per endpoint (mis. `POST /attendance/logs` mengizinkan *burst* pagi lebih tinggi dibanding `GET` list). Melewati batas → **`429 Too Many Requests`** + `Retry-After`.
 - **`BR-IGW-04` — Komunikasi ke `hrms`**: Meneruskan request ke API internal `hrms` memakai **mTLS / signed short-lived internal JWT** + `X-Correlation-Id` (selaras `C-01`). Dilarang meneruskan token partner mentah atau menulis langsung ke schema `hrms`.

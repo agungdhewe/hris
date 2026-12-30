@@ -24,6 +24,7 @@
 | **TC-CB-N02** | `BR-CB-04` | Perubahan gaji retroaktif ke periode `PAID` | `effective_date` mundur ke bulan `PAID`. | Ditolak `409 Conflict` (`P-08`). |
 | **TC-CB-N03** | `BR-CB-05` | Kenaikan gaji diblokir SP aktif (`BLOCK`) | Karyawan punya SP2 (`salary_effect = BLOCK`). | Ditolak `409 Conflict`. |
 | **TC-CB-N04** | §4 (Delete) | Coba `HARD_DELETE` komponen yang sudah terpakai | Hapus permanen Gaji Pokok yang sudah masuk payroll. | Ditolak `409 Conflict`; arahkan ke **`NON_AKTIF`**. |
+| **TC-CB-N05** | `BR-CB-07` | Import variabel mengandung baris error | Upload CSV dengan 49 baris valid + 1 baris nominal negatif. | Commit diblokir (**atomic rollback**); preview menampilkan detail baris gagal. |
 
 ---
 

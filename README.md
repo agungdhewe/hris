@@ -1,8 +1,8 @@
 # HRIS (Human Resource Information System)
 
-Platform HRIS modular untuk skala target **5.000 karyawan**, dirancang dengan pemisahan tegas antara aspek teknis, aturan bisnis, dan keamanan siber.
+Platform HRIS modular untuk skala target **5.000 karyawan**, mendukung **4 skenario implementasi** (1 perusahaan, *group* lintas perusahaan, *outsourcing*, dan konsultan payroll / *Payroll Only*) dengan pemisahan tegas antara aspek teknis, aturan bisnis, dan keamanan siber.
 
-> **Status Proyek**: Tahap perancangan arsitektur & dokumentasi bisnis (sebelum implementasi kode).
+> **Status Proyek**: Blueprint arsitektur, keamanan, skema DB, & 26 modul (`13 hrms`, `9 ess`, `4 openapi`) telah lengkap dan siap masuk tahap implementasi Flyway SQL & monorepo Gradle.
 
 ---
 
@@ -12,24 +12,25 @@ Sistem dibagi menjadi **3 sub-project terpisah** dengan urutan prioritas berikut
 
 | Prioritas | Sub-Project | Peran |
 | :---: | :--- | :--- |
-| **1** | `hrms` | Kerangka utama & back-office HR (manajemen karyawan, onboarding, master kalender/kebijakan, shift, absensi, cuti, karier, mutasi, SP, exit clearance, kompensasi & benefit dasar, payroll, audit log/versioning). |
-| **2** | `ess` | Mobile web app (responsive) layanan mandiri karyawan & atasan untuk mengurangi bottleneck input tim HR (pengajuan cuti/izin termasuk telat & pulang cepat, approval & delegasi, absensi, saldo & rekap, slip gaji, notifikasi/pengumuman). |
-| **3** | `openapi` | *(Fase berikutnya)* Gateway integrasi eksternal ke `hrms`. Terpisah sepenuhnya; `hrms` dan `ess` **tidak** memanggil `openapi` secara langsung. |
+| **1** | `hrms` | Kerangka utama & back-office HR (manajemen karyawan, onboarding, master organisasi/kalender/kebijakan, `site` & `tax_office`, shift, absensi, cuti, karier, mutasi, SP, exit clearance, kompensasi & benefit dasar, payroll + PPh 21 TER/Pasal 17, audit log/versioning). |
+| **2** | `ess` | Mobile web app (responsive) layanan mandiri karyawan & atasan untuk mengurangi bottleneck input tim HR (pengajuan cuti/izin termasuk telat & pulang cepat, lembur, approval & delegasi, *sign-off* exit clearance, absensi, saldo & rekap, slip gaji, notifikasi/pengumuman). |
+| **3** | `openapi` | Gateway integrasi eksternal ke `hrms` (`P-18`). Terpisah sepenuhnya; `hrms` dan `ess` **tidak** memanggil `openapi` secara langsung. |
 
-### Keputusan Arsitektur & Keamanan yang Sudah Disepakati
-- **Topologi Database (`P-01`)**: 1 cluster **PostgreSQL 18** dengan pemisahan schema & DB user *least-privilege*. `hrms` menjadi *single source of truth*, dan seluruh mutasi/validasi kritikal dari `ess` melalui API internal `hrms`.
-- **Autentikasi & Sesi (`P-02`)**: Stateful session di **Redis** dengan cookie `HttpOnly` + `Secure` + `SameSite`, namespace & idle timeout terpisah untuk `hrms` dan `ess`, CSRF protection, hashing password **Argon2id**, rate limiting login, serta **MFA wajib** untuk role berprivilese tinggi (`HR Admin`, `Payroll Officer`, `System Admin`).
-- **Absensi Shift Irregular / Lintas Hari**: Toleransi dan aturan lupa tap dapat dikonfigurasi lewat pengaturan (`master-policy`), serta antarmuka absensi menyediakan tombol eksplisit **`IN`** dan **`OUT`** (tanpa auto-toggle).
+### Keputusan Arsitektur & Keamanan Utama
+- **Topologi Database (`P-01`, `C-02`)**: 1 cluster **PostgreSQL 18** dengan pemisahan schema (`hrms` & `ess`) & DB user *least-privilege*, tanpa query lintas schema, dan dilindungi **PostgreSQL Row-Level Security (RLS)** (`NULLIF(current_setting('app.tenant_id', true), '')::bigint`). `hrms` menjadi *single source of truth*; `ess` & `openapi` memanggil API internal `hrms` via **mTLS / signed short-lived internal JWT** (`C-01`).
+- **Autentikasi & Sesi (`P-02`)**: Stateful session di **Redis** dengan cookie `HttpOnly` + `Secure` + `SameSite`, namespace & idle timeout terpisah `hrms`/`ess`, CSRF protection, hashing password **Argon2id**, rate limiting login, *instant revocation* lintas namespace (`user_sessions:{tenantId}:{userId}`), serta **MFA wajib** untuk role berprivilese tinggi.
+- **Absensi `IN` / `OUT` (*Smart Default + Explicit Override*, `P-20`)**: Toleransi dan aturan lupa tap dapat dikonfigurasi lewat `master-policy`; `ess` menampilkan arah default (`IN`/`OUT`) sesuai sesi terbuka & shift aktif beserta kontrol ganti arah eksplisit berkonfirmasi.
+- **Multi-`site` & Pajak (`P-22`, `P-23`)**: 1 `company` mendukung banyak `site` (`timezone` IANA, UMK) dan `tax_office` (KPP/`nitku`); kalkulasi PPh 21 diisolasi di `hris.hrms.payroll.tax` dengan tabel tarif ber-`effective_date`.
 
 ---
 
 ## Tech Stack
 
-- **Repository / Build**: Monorepo multi-module **Gradle** (`contracts/`, `hrms/`, `ess/`, nanti `openapi/`)
+- **Repository / Build**: Monorepo multi-module **Gradle Groovy DSL** (`contracts/`, `hrms/`, `ess/`, nanti `openapi/`)
 - **Backend**: Java 25, Spring Boot
 - **Frontend**: Hybrid **Thymeleaf Shell** + HTML5 (`<template>` modular 1-ke-1), Vanilla CSS (responsive, mobile-first untuk `ess`), Vanilla JS (ES6+ + `fetch()`)
 - **Database**: PostgreSQL 18 + Flyway Migration (`shared-db/migrations/{hrms,ess}/`, PK `BIGINT GENERATED BY DEFAULT AS IDENTITY`, wajib `COMMENT ON TABLE`/`COLUMN`)
-- **Cache / Session / Lock**: Redis
+- **Cache / Session / Lock**: Redis (+ ShedLock JDBC PostgreSQL untuk *scheduled job*)
 - **Object Storage**: RustFS (dokumen sensitif seperti KTP, KK, foto profil, SP, slip gaji)
 
 ---
@@ -40,33 +41,33 @@ Sistem dibagi menjadi **3 sub-project terpisah** dengan urutan prioritas berikut
 .
 ├── README.md
 ├── GEMINI.md                  # Panduan teknis, arsitektur, keamanan, & batasan implementasi
+├── contracts/
+│   └── openapi.yaml           # Kontrak OpenAPI 3.1.0 (Single Source of Truth)
+├── shared-db/
+│   ├── flyway-handoff-hris.md # Brief handoff agen DB untuk schema hrms (V1–V4)
+│   └── flyway-handoff-ess.md  # Brief handoff agen DB untuk schema ess (V1)
 └── docs/
     ├── business-rules.md      # Cakupan v1, daftar modul, template modul, aturan bisnis, & QA
-    ├── pending-decisions.md             # Daftar keputusan yang ditunda untuk pembahasan tim (P-01 s.d. P-20)
+    ├── pending-decisions.md   # Arsip 23/23 keputusan proyek yang sudah disepakati (P-01 s.d. P-23)
+    ├── enkripsi-data.md       # Panduan step-by-step enkripsi kolom PII & rotasi kunci
     ├── hrms/
     │   ├── database-schema.md # Ringkasan ERD & desain skema hrms (SQL Flyway = source of truth)
-    │   ├── modules/           # Spesifikasi per modul hrms
-    │   └── qa/                # Skenario testing per modul hrms
-    └── ess/
-        ├── database-schema.md # Ringkasan ERD & desain skema ess (state UI lokal ringan)
-        ├── modules/           # Spesifikasi per modul ess
-        └── qa/                # Skenario testing per modul ess
+    │   ├── modules/           # Spesifikasi 13 modul hrms
+    │   └── qa/                # Skenario testing 13 modul hrms
+    ├── ess/
+    │   ├── database-schema.md # Ringkasan ERD & desain skema ess (state UI lokal ringan)
+    │   ├── modules/           # Spesifikasi 9 modul ess
+    │   └── qa/                # Skenario testing 9 modul ess
+    └── openapi/
+        ├── modules/           # Spesifikasi 4 modul openapi
+        └── qa/                # Skenario testing 4 modul openapi
 ```
-
-> Folder `docs/openapi/{modules,qa}` diusulkan mengikuti pola yang sama saat fase integrasi eksternal dimulai.
 
 ---
 
 ## Referensi Utama
 
-- **[`GEMINI.md`](GEMINI.md)** — Standar teknis, pemanfaatan fitur Java 25, konvensi frontend/Flyway, keamanan siber (RBAC, XSS/CSRF/SQLi, isolasi RustFS, audit trail), idempotency, dan lock period.
-- **[`docs/business-rules.md`](docs/business-rules.md)** — Brief sistem, daftar modul (`hrms`, `ess`, `openapi`), template wajib dokumen modul, kebijakan bisnis inti lintas sub-project, dan baseline skenario QA (positif, negatif, edge case, RBAC).
-- **[`docs/pending-decisions.md`](docs/pending-decisions.md)** — Tracker keputusan bisnis & teknis yang masih perlu dibahas bersama tim (`P-03` s.d. `P-20`).
-
----
-
-## Alur Dokumentasi Modul
-
-Setiap modul baru wajib dilengkapi dua dokumen:
-1. Spesifikasi modul: `docs/<sub-project>/modules/<kode-modul>.md` (mengikuti template 7 bagian di [`docs/business-rules.md`](docs/business-rules.md#3-template-standar-dokumen-per-modul)).
-2. Skenario QA modul: `docs/<sub-project>/qa/<kode-modul>-test.md` (mencakup skenario **Positif**, **Negatif**, **Edge Case**, dan **Peran/RBAC**).
+- **[`GEMINI.md`](GEMINI.md)** — Standar teknis, pemanfaatan fitur Java 25, konvensi frontend/Flyway, keamanan siber (RBAC, RLS, XSS/CSRF/SQLi, isolasi RustFS, audit trail), idempotency, lock period, horizontal scaling, email outbox, dan observability.
+- **[`docs/business-rules.md`](docs/business-rules.md)** — Brief sistem, 4 skenario implementasi, daftar modul (`hrms`, `ess`, `openapi`), template wajib dokumen modul, kebijakan bisnis inti, dan baseline skenario QA.
+- **[`docs/pending-decisions.md`](docs/pending-decisions.md)** — Arsip lengkap **23/23** keputusan bisnis & teknis yang sudah disepakati (`P-01` s.d. `P-23`).
+- **[`docs/enkripsi-data.md`](docs/enkripsi-data.md)** — Panduan step-by-step enkripsi kolom PII (`AES-256-GCM`, `blind_index`, rotasi kunci, & DR drill).

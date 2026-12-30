@@ -57,7 +57,7 @@ Menjalankan seluruh siklus penggajian dari **`payroll_period`** dan **`payroll_r
   - **Desember / masa pajak terakhir (termasuk resign)**: hitung PPh 21 setahun dengan tarif progresif **Pasal 17 (5%–35%)** atas PKP (dikurangi biaya jabatan/pensiun, iuran pensiun, zakat/sumbangan wajib via pemberi kerja, dan PTKP), lalu kurangi total PPh 21 yang sudah dipotong sebelumnya.
   - Mendukung **`GROSS`**, **`NETT`**, **`GROSS_UP`**, dan **`MIX`** per karyawan/komponen, serta **kategori pegawai khusus** selain pegawai tetap.
 - **`BR-PR-04` — *Immutable Snapshot* & `tax_office` (`C-04`, `P-23`)**:
-  - Saat `CALCULATED`/`LOCKED`, backend menyimpan *snapshot* parameter (gaji, prorata, PTKP, tarif TER/BPJS, hari kerja, **`site_id`**, **`tax_office_id`**). Perubahan master data/pindah cabang di kemudian hari tidak pernah mengubah histori run.
+  - Saat `CALCULATED`/`LOCKED`, backend menyimpan *snapshot* parameter (gaji, prorata, PTKP, tarif TER/BPJS, hari kerja, **`site_id`**, **`tax_office_id`**). Perubahan master data/pindah cabang di kemudian hari tidak pernah mengubah histori run. Pada mode ***Payroll Only*** (`assignment.site_id` boleh `NULL`), `site_id` di snapshot boleh `NULL` sedangkan **`tax_office_id` wajib `NOT NULL`** (fallback ke `tax_office` Kantor Pusat `employer_company_id` — `F-HIGH-03`).
   - Export/rekap pajak mendukung pengelompokan per **`tax_office_id` (KPP/NITKU)** maupun konsolidasi per **`company`**.
 - **`BR-PR-05` — Lock Period & `REOPEN` (`P-08`)**:
   - Run/periode `LOCKED` (belum `PAID`): koreksi hanya melalui **`REOPEN` resmi** (alasan & `audit_log` wajib; aturan approval/otorisasi `REOPEN` *configurable* per `tenant`/`company`).

@@ -65,7 +65,7 @@ Mengelola perpindahan **`work_company_id`** (klien *outsourcing* atau antar peru
 ## 5. Idempotency, Lock Period & Konkurensi
 
 - **Idempotency**: wajib `Idempotency-Key` pada `POST` mutasi & pembatalan.
-- **Konkurensi**: optimistic locking (`@Version`) pada `mutation_request`; lock per `employment_id` saat penerapan agar tidak terjadi overlap `assignment` utama; job penerapan `effective_date` dilindungi **ShedLock**.
+- **Konkurensi**: optimistic locking (`@Version`) pada `mutation_request`; lock per `employment_id` saat penerapan agar tidak terjadi overlap `assignment` utama; job penerapan `effective_date` berjalan **setiap 1 jam** (idempotent, dilindungi **ShedLock**, evaluasi berdasarkan **`site.timezone`** — `F-MED-05`).
 - **Dampak Lock Period**: tunduk pada `P-08`.
 
 ---

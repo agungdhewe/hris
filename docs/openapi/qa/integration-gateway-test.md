@@ -21,6 +21,7 @@
 | **TC-IGW-N01** | `BR-IGW-01` | Hilangkan parameter `company_code` | Panggil ketiga endpoint tanpa `company_code`. | Ditolak `400 Bad Request`. |
 | **TC-IGW-N02** | `BR-IGW-02` | Token invalid/expired, scope salah, atau IP di luar whitelist | Kirim token `attendance:read` ke `POST /attendance/logs`, atau dari IP tak terdaftar. | Ditolak `401`/`403`. |
 | **TC-IGW-N03** | `BR-IGW-03` | Lampaui rate limit Redis | Kirim burst request melebihi kuota client. | Ditolak **`429 Too Many Requests`** dengan header `Retry-After`. |
+| **TC-IGW-N04** | §5 | Inject log absensi pada periode `LOCKED` | Kirim `POST /attendance/logs` untuk tanggal periode `LOCKED`. | Ditolak **`409 Conflict`** dari `hrms`. |
 
 ---
 

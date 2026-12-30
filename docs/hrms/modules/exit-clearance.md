@@ -70,7 +70,7 @@ Mengelola proses pengunduran diri (`RESIGNATION`), berakhir kontrak, maupun term
 ## 5. Idempotency, Lock Period & Konkurensi
 
 - **Idempotency**: wajib `Idempotency-Key` pada pembuatan `exit_case`, penyelesaian item, `override`, penutupan, dan batal resign.
-- **Konkurensi**: optimistic locking (`@Version`) pada `exit_case` & `exit_clearance_item`; job pencabutan akses akhir `last_working_day` dilindungi **ShedLock**.
+- **Konkurensi**: optimistic locking (`@Version`) pada `exit_case` & `exit_clearance_item`; job pencabutan akses akhir `last_working_day` berjalan **setiap 1 jam** (idempotent, dilindungi **ShedLock**, evaluasi berdasarkan **`site.timezone`** masing-masing `assignment` agar tidak ada celah di `WITA`/`WIT` — `F-MED-05`).
 - **Dampak Lock Period**: potongan/kewajiban `amount_deduction` pada *final payroll* tunduk pada lock `payroll_period`/`payroll_run`.
 
 ---

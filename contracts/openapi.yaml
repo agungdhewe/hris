@@ -287,13 +287,11 @@ components:
           type: string
           format: date
         first_in_at:
-          type: string
+          type: ["string", "null"]
           format: date-time
-          nullable: true
         last_out_at:
-          type: string
+          type: ["string", "null"]
           format: date-time
-          nullable: true
         attendance_status:
           type: string
 
@@ -318,8 +316,7 @@ components:
         company_code:
           type: string
         site_code:
-          type: string
-          nullable: true
+          type: ["string", "null"]
         employee_code:
           type: string
         full_name:

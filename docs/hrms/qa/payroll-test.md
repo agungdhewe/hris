@@ -16,6 +16,8 @@
 | **TC-PR-P05** | `BR-PR-03`, `P-22` | Metode `GROSS`, `NETT`, `GROSS_UP`, & `MIX` | Hitung 4 karyawan dengan metode pajak berbeda dalam 1 run. | Tiap metode terhitung benar oleh class terisolasi `hris.hrms.payroll.tax`. |
 | **TC-PR-P06** | `BR-PR-06`, `P-17` | `payroll_adjustment` (rapel) & `OFF_CYCLE` run | Buat rapel untuk periode `PAID` sebelumnya (default periode berikut & opsi `OFF_CYCLE`). | Tampil sebagai **baris terpisah** di slip gaji beserta referensi periode asal; histori lama tidak berubah. |
 | **TC-PR-P07** | `BR-PR-08`, `P-16` | Export batch PDF slip (*Payroll Only*) | Jalankan export batch PDF untuk 1 klien tanpa `ess`. | PDF tersimpan privat di RustFS dan dapat diunduh terotorisasi. |
+| **TC-PR-P08** | `BR-PR-05`, `P-08` | Positif `REOPEN` periode `LOCKED` (belum `PAID`) | Otorisasi resmi `REOPEN` + alasan wajib → hitung ulang → `LOCK` kembali. | Status berubah sesuai alur; `audit_log` mencatat lengkap siapa & alasan `REOPEN`. |
+| **TC-PR-P09** | `BR-PR-02`, `P-13`, `P-16` | `pay_date` libur, pembulatan kelipatan Rp 100/1.000, & jadwal rilis slip | Uji `pay_date` jatuh di hari Minggu, pembulatan kelipatan, & `scheduled_publish_at`. | `pay_date` dimajukan ke hari kerja sebelumnya; pembulatan akurat; slip terbit otomatis via ShedLock tepat waktu. |
 
 ---
 

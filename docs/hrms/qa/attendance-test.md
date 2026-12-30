@@ -16,6 +16,7 @@
 | **TC-ATT-P05** | `BR-ATT-04` | `BREAK_OUT` / `BREAK_IN` mode `DEDUCT_EXCESS` | Jatah istirahat 60 mnt; karyawan istirahat 80 mnt. | `excess_break_minutes = 20` tercatat pada `attendance_summary`. |
 | **TC-ATT-P06** | `BR-ATT-05` | Kalkulasi telat `FULL` vs `EXCESS_ONLY` | Toleransi 10 mnt; karyawan datang telat 12 mnt. | Mode `FULL` → `late_minutes = 12`; mode `EXCESS_ONLY` → `late_minutes = 2`. |
 | **TC-ATT-P07** | `BR-ATT-07` | Lembur satu pintu `WORKFLOW` & `UPLOAD` | Simpan 1 lembur dari `WORKFLOW` dan 1 dari `UPLOAD` di tanggal berbeda. | Keduanya masuk `overtime_entry` dan terbaca konsisten oleh kalkulasi payroll. |
+| **TC-ATT-P08** | `BR-ATT-04`, `BR-ATT-06` | Mode istirahat `LOG_ONLY`/`DEDUCT_ACTUAL` & jalur positif koreksi absensi | Uji `BREAK_OUT`/`BREAK_IN` di kedua mode; ajukan koreksi lupa tap lalu disetujui atasan. | Mode `LOG_ONLY` hanya flag tanpa potong; `DEDUCT_ACTUAL` menghitung jam bersih; koreksi disetujui memperbarui `attendance_summary`. |
 
 ---
 
@@ -51,4 +52,4 @@
 | **TC-ATT-R01** | §2, `C-02` | `CLIENT_SUPERVISOR` akses absensi klien lain | Supervisor Klien A request rekap/foto selfie karyawan Klien B. | Ditolak `403 Forbidden`. |
 | **TC-ATT-R02** | §2 | `EMPLOYEE` koreksi langsung tanpa workflow | Hit endpoint koreksi admin `HR_ADMIN`. | Ditolak `403 Forbidden`. |
 | **TC-ATT-R03** | §2 | Foto selfie absensi diakses user tak berizin | Manipulasi `selfie_doc_id` karyawan lain di URL *streaming proxy*. | Ditolak `403 Forbidden`; akses resmi tercatat di `audit_log`. |
-| **TC-ATT-R04** | `BR-EMP-05` | Pindah klien tengah bulan (*outsourcing*) | Karyawan pindah dari Klien A (tgl 1–15) ke Klien B (tgl 16–30). | Export rekap absensi per `work_company_id` membagi tgl 1–15 ke Klien A dan tgl 16–30 ke Klien B. |
+| **TC-ATT-R04** | `H-06`, `BR-MUT-04` | Pindah klien tengah bulan (*outsourcing*) | Karyawan pindah dari Klien A (tgl 1–15) ke Klien B (tgl 16–30). | Export rekap absensi per `work_company_id` membagi tgl 1–15 ke Klien A dan tgl 16–30 ke Klien B. |
