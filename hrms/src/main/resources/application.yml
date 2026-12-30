@@ -32,6 +32,9 @@ spring:
 
   flyway:
     enabled: true
+    baseline-on-migrate: false
+    user: ${HRMS_FLYWAY_DB_USERNAME:${HRMS_DB_USERNAME:hrms_app}}
+    password: ${HRMS_FLYWAY_DB_PASSWORD:${HRMS_DB_PASSWORD:}}
     locations: ${HRMS_FLYWAY_LOCATIONS:filesystem:../shared-db/hrms/migrations}
     schemas: hrms
     default-schema: hrms
@@ -46,6 +49,18 @@ spring:
     store-type: redis
     redis:
       namespace: hris:hrms:session
+
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:true}
+          starttls:
+            enable: ${SMTP_STARTTLS_ENABLE:true}
 
 management:
   endpoints:
@@ -62,3 +77,32 @@ logging:
   structured:
     format:
       console: ecs
+
+app:
+  crypto:
+    enabled: ${FIELD_ENCRYPTION_ENABLED:false}
+    active-key-version: ${FIELD_ENCRYPTION_ACTIVE_KEY_VERSION:v1}
+    keys:
+      v1: ${FIELD_ENCRYPTION_KEY_V1:}
+      v2: ${FIELD_ENCRYPTION_KEY_V2:}
+    blind-index-active-key-version: ${FIELD_BLIND_INDEX_ACTIVE_KEY_VERSION:v1}
+    blind-index-keys:
+      v1: ${FIELD_BLIND_INDEX_KEY_V1:}
+      v2: ${FIELD_BLIND_INDEX_KEY_V2:}
+    dual-lookup-enabled: ${FIELD_BLIND_INDEX_DUAL_LOOKUP:false}
+    malware-scan-enabled: ${MALWARE_SCAN_ENABLED:false}
+    rustfs-endpoint: ${RUSTFS_ENDPOINT:http://localhost:9000}
+    rustfs-region: ${RUSTFS_REGION:ap-southeast-1}
+    rustfs-bucket: ${RUSTFS_BUCKET:hris-private-docs}
+    rustfs-access-key: ${RUSTFS_ACCESS_KEY:}
+    rustfs-secret-key: ${RUSTFS_SECRET_KEY:}
+  security:
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8080}
+    reset-expiry-minutes: ${PASSWORD_RESET_EXPIRY_MINUTES:30}
+    mfa:
+      enforce: ${MFA_ENFORCE:true}
+  notification:
+    mail:
+      enabled: ${SMTP_ENABLED:true}
+      from-address: ${SMTP_FROM_ADDRESS:no-reply@hris.local}
+      from-name: ${SMTP_FROM_NAME:HRIS Notification}

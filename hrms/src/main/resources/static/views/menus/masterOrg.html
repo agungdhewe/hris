@@ -1,0 +1,97 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <h1>Master Organisasi &amp; Lokasi</h1>
+            <div class="menu-actions">
+                <button type="button" class="btn btn-primary" data-action="new-site">Tambah Site</button>
+            </div>
+        </div>
+
+        <h2>Daftar Perusahaan</h2>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Kode</th>
+                    <th>Nama Perusahaan</th>
+                    <th class="cell-center">Tipe</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="company-rows"></tbody>
+            </table>
+        </div>
+
+        <h2>Daftar Lokasi Kerja (Site)</h2>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Kode Site</th>
+                    <th>Nama Site</th>
+                    <th>Kota</th>
+                    <th>Timezone IANA</th>
+                    <th class="cell-center">Kantor Pusat</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="site-rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="company-row">
+    <tr>
+        <td class="text-mono" data-field="companyCode"></td>
+        <td><a href="#" class="grid-view-link" data-field="name"></a></td>
+        <td class="cell-center"><span class="badge" data-field="companyType"></span></td>
+        <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
+    </tr>
+</template>
+
+<template data-tpl="site-row">
+    <tr>
+        <td class="text-mono" data-field="siteCode"></td>
+        <td><a href="#" class="grid-view-link" data-field="name"></a></td>
+        <td data-field="city"></td>
+        <td class="text-mono" data-field="timezone"></td>
+        <td class="cell-center"><span class="badge" data-field="headOfficeLabel"></span></td>
+        <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
+    </tr>
+</template>
+
+<template data-tpl="site-modal">
+    <div class="modal-backdrop">
+        <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="site-create-title">
+            <div class="modal-header">
+                <h2 id="site-create-title">Tambah Site Baru</h2>
+                <button type="button" class="modal-close" data-action="close-x" aria-label="Tutup dialog">×</button>
+            </div>
+            <form data-form="site" class="stack-form">
+                <div class="form-field" data-slot="company-combo-wrap">
+                    <label>Perusahaan</label>
+                    <div data-slot="company-combo"></div>
+                </div>
+                <div class="form-field">
+                    <label for="site-code">Kode Site</label>
+                    <input id="site-code" name="siteCode" type="text" required>
+                </div>
+                <div class="form-field">
+                    <label for="site-name">Nama Site</label>
+                    <input id="site-name" name="name" type="text" required>
+                </div>
+                <div class="form-field">
+                    <label for="site-tz">Timezone IANA</label>
+                    <input id="site-tz" name="timezone" type="text" value="Asia/Jakarta" required>
+                </div>
+                <div class="modal-footer modal-footer-split">
+                    <div class="modal-footer-group">
+                        <button type="button" class="btn btn-outline" data-action="cancel">Batal</button>
+                        <button type="submit" class="btn btn-primary" data-action="save">Simpan</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</template>

@@ -1,11 +1,12 @@
 /**
  * Helper UI & HTTP terpusat untuk HRMS:
  * - apiFetch(): auto-CSRF dari <meta>, Idempotency-Key opsional, redirect 401 -> /login
- * - showToast(): posisi top-center (sukses auto-hilang 4 dtk, error bertahan sampai ditutup)
+ * - showToast(): posisi top-center (sukses/info auto-hilang 4 dtk, error bertahan sampai ditutup)
  * - confirmAction(): custom dialog konfirmasi (tanpa window.alert / window.confirm)
  * - setButtonBusy(): disable + aria-busy="true" + cursor: wait
  * - ModalStack: Esc menutup layer paling atas & Ctrl+S/Cmd+S memicu Simpan
  * - createSearchableCombobox(): combobox pencarian untuk master bervolume besar
+ * - renderPagination(): paginasi desktop & mobile (< 768px) ringkas 1 baris
  */
 
 const modalStack = [];
@@ -152,8 +153,19 @@ export function confirmAction({
         dialog.setAttribute('role', 'alertdialog');
         dialog.setAttribute('aria-modal', 'true');
 
+        const header = document.createElement('div');
+        header.className = 'modal-header';
+
         const heading = document.createElement('h2');
         heading.textContent = title;
+
+        const closeX = document.createElement('button');
+        closeX.type = 'button';
+        closeX.className = 'modal-close';
+        closeX.setAttribute('aria-label', 'Tutup dialog');
+        closeX.textContent = '×';
+
+        header.append(heading, closeX);
 
         const body = document.createElement('p');
         body.textContent = message;
@@ -180,6 +192,7 @@ export function confirmAction({
             resolve(result);
         };
 
+        closeX.addEventListener('click', () => finish(false));
         cancelBtn.addEventListener('click', () => finish(false));
         confirmBtn.addEventListener('click', () => finish(true));
         backdrop.addEventListener('click', (e) => {
@@ -189,7 +202,7 @@ export function confirmAction({
         });
 
         footer.append(cancelBtn, confirmBtn);
-        dialog.append(heading, body, footer);
+        dialog.append(header, body, footer);
         backdrop.appendChild(dialog);
         document.body.appendChild(backdrop);
 
@@ -208,6 +221,7 @@ export function createSearchableCombobox(containerEl, { options = [], placeholde
     input.placeholder = placeholder;
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('autocomplete', 'off');
 
     const list = document.createElement('ul');
     list.className = 'combobox-list';
@@ -253,6 +267,77 @@ export function createSearchableCombobox(containerEl, { options = [], placeholde
 
     containerEl.append(input, list);
     return { input, closeList };
+}
+
+export function renderPagination(containerEl, {
+    page = 0,
+    size = 20,
+    itemCount = 0,
+    onPageChange,
+    onSizeChange
+} = {}) {
+    if (!containerEl) {
+        return;
+    }
+    containerEl.replaceChildren();
+    containerEl.className = 'pagination-bar';
+
+    const start = itemCount === 0 ? 0 : page * size + 1;
+    const end = page * size + itemCount;
+
+    const info = document.createElement('div');
+    const fullLabel = document.createElement('span');
+    fullLabel.className = 'pagination-label-full';
+    fullLabel.textContent = `Menampilkan ${start}–${end} (Halaman ${page + 1})`;
+
+    const compactLabel = document.createElement('span');
+    compactLabel.textContent = `${start}–${end}`;
+    compactLabel.className = 'pagination-label-compact';
+    // Only show compact on mobile via CSS if desired, or keep simple:
+    info.appendChild(fullLabel);
+
+    const controls = document.createElement('div');
+    controls.className = 'pagination-controls';
+
+    const sizeSelect = document.createElement('select');
+    sizeSelect.className = 'pagination-select';
+    sizeSelect.setAttribute('aria-label', 'Jumlah baris per halaman');
+    for (const s of [10, 20, 50]) {
+        const opt = new Option(`${s}/hal`, String(s), false, s === size);
+        sizeSelect.appendChild(opt);
+    }
+    sizeSelect.addEventListener('change', () => {
+        if (typeof onSizeChange === 'function') {
+            onSizeChange(Number(sizeSelect.value));
+        }
+    });
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'btn btn-outline btn-sm';
+    prevBtn.setAttribute('aria-label', 'Halaman sebelumnya');
+    prevBtn.textContent = '<';
+    prevBtn.disabled = page <= 0;
+    prevBtn.addEventListener('click', () => {
+        if (typeof onPageChange === 'function' && page > 0) {
+            onPageChange(page - 1);
+        }
+    });
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'btn btn-outline btn-sm';
+    nextBtn.setAttribute('aria-label', 'Halaman berikutnya');
+    nextBtn.textContent = '>';
+    nextBtn.disabled = itemCount < size;
+    nextBtn.addEventListener('click', () => {
+        if (typeof onPageChange === 'function' && itemCount >= size) {
+            onPageChange(page + 1);
+        }
+    });
+
+    controls.append(sizeSelect, prevBtn, nextBtn);
+    containerEl.append(info, controls);
 }
 
 document.addEventListener('keydown', (event) => {

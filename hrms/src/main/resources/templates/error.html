@@ -8,11 +8,21 @@
 </head>
 <body class="auth-body">
 <main class="auth-card" role="main">
-    <h1>Terjadi Kesalahan</h1>
-    <p class="text-muted" th:text="${status != null ? 'Kode status: ' + status : 'Permintaan tidak dapat diproses.'}">
-        Permintaan tidak dapat diproses.
-    </p>
-    <a th:href="@{/}" class="btn btn-secondary">Kembali ke Beranda</a>
+    <div class="auth-card-header">
+        <div>
+            <div class="auth-brand">HRIS Back-Office</div>
+            <h1>Terjadi Kesalahan</h1>
+            <p class="text-muted auth-subtitle" th:text="${status != null ? 'Kode status: ' + status : 'Permintaan tidak dapat diproses.'}">
+                Permintaan tidak dapat diproses.
+            </p>
+        </div>
+        <button type="button" class="btn btn-outline btn-icon" data-action="toggle-theme"
+                aria-label="Aktifkan Mode Gelap" title="Aktifkan Mode Gelap"></button>
+    </div>
+    <div class="stack-form">
+        <a th:href="@{/}" class="btn btn-secondary">Kembali ke Beranda</a>
+    </div>
 </main>
+<script type="module" th:src="@{/js/core/theme.js}"></script>
 </body>
 </html>

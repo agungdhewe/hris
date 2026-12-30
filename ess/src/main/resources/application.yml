@@ -32,6 +32,9 @@ spring:
 
   flyway:
     enabled: true
+    baseline-on-migrate: false
+    user: ${ESS_FLYWAY_DB_USERNAME:${ESS_DB_USERNAME:ess_app}}
+    password: ${ESS_FLYWAY_DB_PASSWORD:${ESS_DB_PASSWORD:}}
     locations: ${ESS_FLYWAY_LOCATIONS:filesystem:../shared-db/ess/migrations}
     schemas: ess
     default-schema: ess

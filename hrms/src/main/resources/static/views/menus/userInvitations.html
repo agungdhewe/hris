@@ -1,0 +1,43 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <h1>Undangan Pengguna</h1>
+            <div class="menu-actions">
+                <button type="button" class="btn btn-primary" data-action="open-invite">Undang Pengguna</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Scope</th>
+                    <th class="cell-center">Status</th>
+                    <th class="cell-center">Email Outbox</th>
+                    <th>Kedaluwarsa</th>
+                    <th class="cell-center">Aksi</th>
+                </tr>
+                </thead>
+                <tbody data-slot="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="row">
+    <tr>
+        <td data-field="email"></td>
+        <td data-field="roleCode"></td>
+        <td data-field="scopeType"></td>
+        <td class="cell-center"><span class="badge" data-field="status"></span></td>
+        <td class="cell-center"><span class="badge" data-field="outboxStatus"></span></td>
+        <td data-field="expiresAt"></td>
+        <td class="cell-center">
+            <div class="menu-actions">
+                <button type="button" class="btn btn-outline btn-sm" data-action="resend">Kirim Ulang</button>
+                <button type="button" class="btn btn-danger-outline btn-sm" data-action="revoke">Cabut</button>
+            </div>
+        </td>
+    </tr>
+</template>

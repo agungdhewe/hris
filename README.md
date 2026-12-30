@@ -133,6 +133,28 @@ Jalankan di dua terminal terpisah (masing-masing setelah memuat `.env`):
 
 > **Catatan Path Migrasi Flyway**: Saat dijalankan via `./gradlew :hrms:bootRun` atau `:ess:bootRun`, working directory Gradle adalah folder modul masing-masing sehingga default `filesystem:../shared-db/{hrms,ess}/migrations` langsung cocok. Jika menjalankan executable JAR dari root monorepo, set `HRMS_FLYWAY_LOCATIONS=filesystem:shared-db/hrms/migrations` dan `ESS_FLYWAY_LOCATIONS=filesystem:shared-db/ess/migrations`.
 
+#### Menjalankan Mode `dev` (Flight Test & 8 Akun Testing)
+Untuk *flight test* lokal dengan seeder otomatis 8 role HRMS ([`docs/hrms/test-accounts.md`](docs/hrms/test-accounts.md)) dan MFA dinonaktifkan sementara (`app.security.mfa.enforce: false`):
+
+- **Linux / macOS (`zsh` / `bash`)**:
+  *(Pastikan nilai `.env` yang mengandung spasi/tanda kurung seperti `SMTP_FROM_NAME` diapit tanda kutip `"..."`.)*
+  ```bash
+  set -a && source .env && set +a
+  SPRING_PROFILES_ACTIVE=dev ./gradlew :hrms:bootRun
+
+  # Jika ingin tetap menguji alur QR Code & OTP MFA di mode dev:
+  SPRING_PROFILES_ACTIVE=dev MFA_ENFORCE=true ./gradlew :hrms:bootRun
+  ```
+- **Windows (PowerShell)**:
+  ```powershell
+  Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
+      $name, $value = $_ -split '=', 2
+      [Environment]::SetEnvironmentVariable($name.Trim(), $value.Trim().Trim('"'), "Process")
+  }
+  $env:SPRING_PROFILES_ACTIVE = "dev"
+  .\gradlew.bat :hrms:bootRun
+  ```
+
 ### 5. Build Executable JAR
 - **Linux / macOS**:
   ```bash

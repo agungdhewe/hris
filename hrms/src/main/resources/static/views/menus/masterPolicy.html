@@ -1,0 +1,57 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <h1>Kalender, Pay Group &amp; Kebijakan</h1>
+        </div>
+
+        <h2>Pay Group</h2>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Kode</th>
+                    <th>Nama</th>
+                    <th class="cell-center">Frekuensi</th>
+                    <th class="cell-center">Cutoff</th>
+                    <th class="cell-center">Pay Day</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="paygroup-rows"></tbody>
+            </table>
+        </div>
+
+        <h2>Hari Libur Aktif</h2>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Tanggal</th>
+                    <th>Tipe</th>
+                    <th>Nama Hari Libur</th>
+                </tr>
+                </thead>
+                <tbody data-slot="holiday-rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="paygroup-row">
+    <tr>
+        <td class="text-mono" data-field="payGroupCode"></td>
+        <td data-field="name"></td>
+        <td class="cell-center" data-field="frequency"></td>
+        <td class="cell-center" data-field="attendanceCutoffDay"></td>
+        <td class="cell-center" data-field="payDay"></td>
+        <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
+    </tr>
+</template>
+
+<template data-tpl="holiday-row">
+    <tr>
+        <td data-field="holidayDate"></td>
+        <td data-field="holidayType"></td>
+        <td data-field="name"></td>
+    </tr>
+</template>

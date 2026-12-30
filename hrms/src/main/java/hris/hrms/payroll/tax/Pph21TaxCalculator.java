@@ -1,16 +1,90 @@
 package hris.hrms.payroll.tax;
 
+import hris.hrms.payroll.tax.TaxModels.BpjsCalculationResult;
+import hris.hrms.payroll.tax.TaxModels.BpjsRateCapRef;
+import hris.hrms.payroll.tax.TaxModels.TaxCalculationInput;
+import hris.hrms.payroll.tax.TaxModels.TaxCalculationResult;
+import hris.hrms.payroll.tax.TaxModels.TaxCategory;
+import hris.hrms.payroll.tax.TaxModels.TaxTableSnapshot;
+import org.springframework.stereotype.Service;
+
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
- * Kontrak terisolasi untuk kalkulasi PPh 21 (P-22 / C-05).
- *
- * <p>Seluruh logika perhitungan PPh 21 (TER Jan–Nov, rekalkulasi Pasal 17 Desember/masa terakhir,
- * metode GROSS/NETT/GROSS_UP/MIX, serta kategori pegawai khusus) wajib diisolasi di package ini
- * dengan parameter tarif ber-{@code effective_date} dari database (dilarang hardcode tarif di Java).</p>
+ * Mesin pajak PPh 21 & BPJS terisolasi ({@code hris.hrms.payroll.tax}, {@code P-22}).
+ * Seluruh tarif dibaca dari tabel database ber-{@code effective_date}.
  */
-public interface Pph21TaxCalculator {
+@Service
+public class Pph21TaxCalculator {
 
-    BigDecimal calculateMonthlyTax(BigDecimal grossTaxableIncome, String ptkpCode, LocalDate effectiveDate);
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
+    private final TaxReferenceRepository referenceRepository;
+    private final Map<TaxCategory, Pph21CategoryStrategy> strategies = new EnumMap<>(TaxCategory.class);
+
+    public Pph21TaxCalculator(TaxReferenceRepository referenceRepository, List<Pph21CategoryStrategy> strategyList) {
+        this.referenceRepository = Objects.requireNonNull(referenceRepository);
+        for (Pph21CategoryStrategy s : strategyList) {
+            strategies.put(s.supportedCategory(), s);
+        }
+    }
+
+    public TaxCalculationResult calculate(TaxCalculationInput input) {
+        TaxTableSnapshot table = referenceRepository.loadTaxTable(input.effectiveDate(), input.ptkpStatus());
+        return calculateWithSnapshot(input, table);
+    }
+
+    public TaxCalculationResult calculateWithSnapshot(TaxCalculationInput input, TaxTableSnapshot table) {
+        Pph21CategoryStrategy strategy = strategies.getOrDefault(
+                input.taxCategory(),
+                strategies.get(TaxCategory.PERMANENT)
+        );
+        if (strategy == null) {
+            throw new IllegalStateException("Strategi pajak tidak tersedia untuk kategori: " + input.taxCategory());
+        }
+        return strategy.calculate(input, table);
+    }
+
+    public TaxTableSnapshot loadSnapshot(LocalDate effectiveDate, String ptkpStatus) {
+        return referenceRepository.loadTaxTable(effectiveDate, ptkpStatus);
+    }
+
+    public BpjsCalculationResult calculateBpjs(BigDecimal bpjsBasisSalary, LocalDate effectiveDate) {
+        if (bpjsBasisSalary == null || bpjsBasisSalary.compareTo(BigDecimal.ZERO) <= 0) {
+            return new BpjsCalculationResult(
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+        List<BpjsRateCapRef> refs = referenceRepository.loadBpjsRates(effectiveDate);
+        BigDecimal jhtEmp = BigDecimal.ZERO, jpEmp = BigDecimal.ZERO, kesEmp = BigDecimal.ZERO;
+        BigDecimal jhtEr = BigDecimal.ZERO, jpEr = BigDecimal.ZERO, kesEr = BigDecimal.ZERO, jkkEr = BigDecimal.ZERO, jkmEr = BigDecimal.ZERO;
+
+        for (BpjsRateCapRef ref : refs) {
+            BigDecimal basis = bpjsBasisSalary;
+            if (ref.salaryCap() != null && basis.compareTo(ref.salaryCap()) > 0) {
+                basis = ref.salaryCap();
+            }
+            if (ref.salaryFloor() != null && basis.compareTo(ref.salaryFloor()) < 0) {
+                basis = ref.salaryFloor();
+            }
+            BigDecimal empAmt = basis.multiply(ref.employeeRate()).divide(HUNDRED, 0, RoundingMode.HALF_UP);
+            BigDecimal erAmt = basis.multiply(ref.employerRate()).divide(HUNDRED, 0, RoundingMode.HALF_UP);
+            switch (ref.programCode()) {
+                case "KES" -> { kesEmp = empAmt; kesEr = erAmt; }
+                case "JHT" -> { jhtEmp = empAmt; jhtEr = erAmt; }
+                case "JP" -> { jpEmp = empAmt; jpEr = erAmt; }
+                case "JKK" -> jkkEr = erAmt;
+                case "JKM" -> jkmEr = erAmt;
+                default -> { }
+            }
+        }
+        BigDecimal empTotal = jhtEmp.add(jpEmp).add(kesEmp);
+        BigDecimal erTotal = jhtEr.add(jpEr).add(kesEr).add(jkkEr).add(jkmEr);
+        return new BpjsCalculationResult(empTotal, erTotal, jhtEmp, jpEmp, kesEmp, jhtEr, jpEr, kesEr, jkkEr, jkmEr);
+    }
 }

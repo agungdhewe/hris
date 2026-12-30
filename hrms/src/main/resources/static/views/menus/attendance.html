@@ -1,0 +1,61 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <h1>Rekap Absensi &amp; Lembur</h1>
+        </div>
+
+        <h2>Rekap Kehadiran Harian</h2>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th class="cell-center">Tanggal Shift</th>
+                    <th class="cell-center">ID Karyawan</th>
+                    <th class="cell-center">Status</th>
+                    <th class="cell-center">Telat (mnt)</th>
+                    <th class="cell-center">Pulang Cepat (mnt)</th>
+                    <th class="cell-center">Excess Break</th>
+                </tr>
+                </thead>
+                <tbody data-slot="summary-rows"></tbody>
+            </table>
+        </div>
+
+        <h2>Daftar Lembur (Satu Pintu)</h2>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th class="cell-center">Tanggal</th>
+                    <th class="cell-center">ID Karyawan</th>
+                    <th class="cell-center">Menit</th>
+                    <th class="cell-center">Sumber</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="overtime-rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="summary-row">
+    <tr>
+        <td class="cell-center" data-field="shiftWorkDate"></td>
+        <td class="cell-center text-mono" data-field="employmentId"></td>
+        <td class="cell-center"><span class="badge" data-field="status"></span></td>
+        <td class="cell-center" data-field="lateMinutes"></td>
+        <td class="cell-center" data-field="earlyLeaveMinutes"></td>
+        <td class="cell-center" data-field="excessBreakMinutes"></td>
+    </tr>
+</template>
+
+<template data-tpl="overtime-row">
+    <tr>
+        <td class="cell-center" data-field="workDate"></td>
+        <td class="cell-center text-mono" data-field="employmentId"></td>
+        <td class="cell-center" data-field="minutes"></td>
+        <td class="cell-center" data-field="source"></td>
+        <td class="cell-center"><span class="badge" data-field="status"></span></td>
+    </tr>
+</template>

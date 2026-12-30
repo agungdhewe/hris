@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <title>Aktivasi Akun — HRMS</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body class="auth-body">
+<main class="auth-card" aria-labelledby="onboarding-title">
+    <div class="auth-card-header">
+        <div>
+            <div class="auth-brand">HRIS Back-Office</div>
+            <h1 id="onboarding-title">Aktivasi Akun HRIS</h1>
+            <p id="onboarding-subtitle" class="text-muted auth-subtitle">Memeriksa tautan undangan...</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-icon" data-action="toggle-theme"
+                aria-label="Aktifkan Mode Gelap" title="Aktifkan Mode Gelap"></button>
+    </div>
+
+    <form id="onboarding-form" class="stack-form" hidden>
+        <div class="form-field">
+            <label for="onboarding-email">Email Terdaftar</label>
+            <input id="onboarding-email" type="email" readonly>
+        </div>
+        <div class="form-field">
+            <label for="onboarding-username">Username</label>
+            <input id="onboarding-username" name="username" type="text" minlength="3" maxlength="30" required>
+        </div>
+        <div class="form-field">
+            <label for="onboarding-password">Password Baru</label>
+            <input id="onboarding-password" name="password" type="password" autocomplete="new-password" required>
+        </div>
+        <ul id="password-checklist" class="password-checklist" aria-live="polite">
+            <li data-rule="length">Minimal 8 karakter</li>
+            <li data-rule="lower">Huruf kecil (a-z)</li>
+            <li data-rule="upper">Huruf besar (A-Z)</li>
+            <li data-rule="digit">Angka (0-9)</li>
+            <li data-rule="symbol">Simbol / tanda baca</li>
+            <li data-rule="nospace">Tanpa spasi</li>
+        </ul>
+        <button id="onboarding-submit" type="submit" class="btn btn-primary">Aktifkan Akun</button>
+    </form>
+</main>
+<div id="toast-container" class="toast-container" aria-live="polite"></div>
+<script type="module" th:src="@{/js/core/theme.js}"></script>
+<script type="module" th:src="@{/js/auth/onboarding.js}"></script>
+</body>
+</html>

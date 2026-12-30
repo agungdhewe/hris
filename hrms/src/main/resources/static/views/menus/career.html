@@ -1,0 +1,33 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <h1>Riwayat &amp; Perubahan Karier</h1>
+        </div>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th class="cell-center">Urutan</th>
+                    <th>Nama Karyawan</th>
+                    <th class="cell-center">Jenis Perubahan</th>
+                    <th class="cell-center">Tanggal Efektif</th>
+                    <th>No. SK</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="row">
+    <tr>
+        <td class="cell-center" data-field="sequenceNo"></td>
+        <td><a href="#" class="grid-view-link" data-field="employeeName"></a></td>
+        <td class="cell-center" data-field="changeType"></td>
+        <td class="cell-center" data-field="effectiveDateFormatted"></td>
+        <td class="text-mono" data-field="skNumber"></td>
+        <td class="cell-center"><span class="badge" data-field="status"></span></td>
+    </tr>
+</template>

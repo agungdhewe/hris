@@ -10,19 +10,36 @@
 </head>
 <body class="auth-body">
 <main class="auth-card" aria-labelledby="login-title">
-    <h1 id="login-title">HRIS Back-Office (HRMS)</h1>
-    <p class="text-muted">Silakan masuk menggunakan akun resmi Anda.</p>
+    <div class="auth-card-header">
+        <div>
+            <div class="auth-brand">HRIS Back-Office</div>
+            <h1 id="login-title">Masuk ke HRMS</h1>
+            <p class="text-muted auth-subtitle">Silakan masuk menggunakan akun resmi Anda.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-icon" data-action="toggle-theme"
+                aria-label="Aktifkan Mode Gelap" title="Aktifkan Mode Gelap"></button>
+    </div>
 
     <div th:if="${param.error}" class="alert alert-danger" role="alert">
-        Username atau password tidak valid.
+        Username, password, atau kode tenant tidak valid.
     </div>
     <div th:if="${param.logout}" class="alert alert-info" role="status">
         Anda telah keluar dari sesi HRMS.
     </div>
+    <div th:if="${param.reset}" class="alert alert-info" role="status">
+        Password berhasil diperbarui. Silakan masuk dengan password baru Anda.
+    </div>
+    <div th:if="${param.onboarded}" class="alert alert-info" role="status">
+        Aktivasi akun selesai. Silakan masuk untuk melanjutkan.
+    </div>
 
     <form th:action="@{/login}" method="post" class="stack-form">
+        <div class="form-field" th:if="${singleTenantMode == null or !singleTenantMode}">
+            <label for="tenant_code">Kode Perusahaan / Tenant</label>
+            <input id="tenant_code" name="tenant_code" type="text" autocomplete="organization" required>
+        </div>
         <div class="form-field">
-            <label for="username">Username</label>
+            <label for="username">Username atau Email</label>
             <input id="username" name="username" type="text" autocomplete="username" required autofocus>
         </div>
         <div class="form-field">
@@ -31,6 +48,11 @@
         </div>
         <button type="submit" class="btn btn-primary">Masuk</button>
     </form>
+
+    <p class="auth-links">
+        <a th:href="@{/forgot-password}">Lupa password?</a>
+    </p>
 </main>
+<script type="module" th:src="@{/js/core/theme.js}"></script>
 </body>
 </html>
