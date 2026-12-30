@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <title>HRMS — Human Resource Management System</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body class="app-shell">
+<header class="app-navbar">
+    <div class="navbar-brand">HRIS Back-Office</div>
+    <form th:action="@{/logout}" method="post">
+        <button type="submit" class="btn btn-outline">Keluar</button>
+    </form>
+</header>
+
+<div class="app-layout">
+    <aside class="app-sidebar" aria-label="Navigasi utama">
+        <nav id="sidebar-nav">
+            <p class="text-muted">Menu akan dimuat sesuai RBAC &amp; feature toggle.</p>
+        </nav>
+    </aside>
+
+    <main id="app-content" class="app-content" tabindex="-1">
+        <section class="empty-state">
+            <h1>Selamat Datang di HRMS</h1>
+            <p class="text-muted">Pilih menu di sebelah kiri untuk mulai bekerja.</p>
+        </section>
+    </main>
+</div>
+
+<div id="toast-container" class="toast-container" aria-live="polite"></div>
+<script type="module" th:src="@{/js/core/ui.js}"></script>
+</body>
+</html>

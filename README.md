@@ -71,3 +71,78 @@ Sistem dibagi menjadi **3 sub-project terpisah** dengan urutan prioritas berikut
 - **[`docs/business-rules.md`](docs/business-rules.md)** — Brief sistem, 4 skenario implementasi, daftar modul (`hrms`, `ess`, `openapi`), template wajib dokumen modul, kebijakan bisnis inti, dan baseline skenario QA.
 - **[`docs/pending-decisions.md`](docs/pending-decisions.md)** — Arsip lengkap **23/23** keputusan bisnis & teknis yang sudah disepakati (`P-01` s.d. `P-23`).
 - **[`docs/enkripsi-data.md`](docs/enkripsi-data.md)** — Panduan step-by-step enkripsi kolom PII (`AES-256-GCM`, `blind_index`, rotasi kunci, & DR drill).
+
+---
+
+## Cara Menjalankan Proyek (Linux, macOS, & Windows)
+
+### 1. Prasyarat
+- **Java 25 (JDK 25)** terpasang dan aktif di `JAVA_HOME` / `PATH`.
+- **PostgreSQL 18** (dengan schema `hrms` & `ess` beserta user *least-privilege* masing-masing).
+- **Redis** (untuk *stateful session* dan *rate limiting*).
+- **RustFS** *(opsional saat startup awal, wajib untuk modul upload/unduh dokumen)*.
+
+### 2. Konfigurasi Environment Variables
+Salin `.env.example` menjadi `.env`, lalu sesuaikan nilai credential lokal Anda (`.env` otomatis diabaikan oleh Git):
+
+- **Linux / macOS (`bash` / `zsh`)**:
+  ```bash
+  cp .env.example .env
+  set -a && source .env && set +a
+  ```
+- **Windows (PowerShell)**:
+  ```powershell
+  Copy-Item .env.example .env
+  Get-Content .env | ForEach-Object {
+      if ($_ -match '^\s*([^#][^=]+)=(.*)$') {
+          [Environment]::SetEnvironmentVariable($matches[1].Trim(), $matches[2].Trim(), 'Process')
+      }
+  }
+  ```
+
+### 3. Build & Menjalankan Unit Test
+- **Linux / macOS**:
+  ```bash
+  ./gradlew compileJava test
+  ```
+- **Windows (PowerShell / CMD)**:
+  ```powershell
+  .\gradlew.bat compileJava test
+  ```
+  *(Pada CMD cukup `gradlew.bat compileJava test`)*
+
+### 4. Menjalankan Aplikasi (`hrms` & `ess`)
+Jalankan di dua terminal terpisah (masing-masing setelah memuat `.env`):
+
+- **Linux / macOS**:
+  ```bash
+  # Terminal 1 — Back-Office HRMS (default http://localhost:8080)
+  ./gradlew :hrms:bootRun
+
+  # Terminal 2 — Mobile Web ESS (default http://localhost:8081)
+  ./gradlew :ess:bootRun
+  ```
+- **Windows (PowerShell / CMD)**:
+  ```powershell
+  # Terminal 1 — Back-Office HRMS (default http://localhost:8080)
+  .\gradlew.bat :hrms:bootRun
+
+  # Terminal 2 — Mobile Web ESS (default http://localhost:8081)
+  .\gradlew.bat :ess:bootRun
+  ```
+
+> **Catatan Path Migrasi Flyway**: Saat dijalankan via `./gradlew :hrms:bootRun` atau `:ess:bootRun`, working directory Gradle adalah folder modul masing-masing sehingga default `filesystem:../shared-db/{hrms,ess}/migrations` langsung cocok. Jika menjalankan executable JAR dari root monorepo, set `HRMS_FLYWAY_LOCATIONS=filesystem:shared-db/hrms/migrations` dan `ESS_FLYWAY_LOCATIONS=filesystem:shared-db/ess/migrations`.
+
+### 5. Build Executable JAR
+- **Linux / macOS**:
+  ```bash
+  ./gradlew :hrms:bootJar :ess:bootJar
+  java -jar hrms/build/libs/hrms-0.1.0-SNAPSHOT.jar
+  java -jar ess/build/libs/ess-0.1.0-SNAPSHOT.jar
+  ```
+- **Windows**:
+  ```powershell
+  .\gradlew.bat :hrms:bootJar :ess:bootJar
+  java -jar hrms\build\libs\hrms-0.1.0-SNAPSHOT.jar
+  java -jar ess\build\libs\ess-0.1.0-SNAPSHOT.jar
+  ```

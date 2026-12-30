@@ -41,6 +41,11 @@ build/
 .env
 .env.*
 !.env.example
+*.key
+*.pem
+*.p12
+*.jks
+application-secret.*
 application-local.yml
 application-local.yaml
 application-local.properties

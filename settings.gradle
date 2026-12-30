@@ -1,0 +1,7 @@
+rootProject.name = 'hris'
+
+include 'contracts'
+include 'hrms'
+include 'ess'
+// Fase 3: Gateway integrasi eksternal (dipisahkan dari hrms & ess)
+// include 'openapi'

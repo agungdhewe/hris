@@ -1,0 +1,64 @@
+server:
+  port: ${ESS_SERVER_PORT:8081}
+  servlet:
+    session:
+      timeout: 60m
+      cookie:
+        name: ESS_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+
+spring:
+  application:
+    name: hris-ess
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    url: jdbc:postgresql://${HRIS_DB_HOST:localhost}:${HRIS_DB_PORT:5432}/${HRIS_DB_NAME:hris}
+    username: ${ESS_DB_USERNAME:ess_app}
+    password: ${ESS_DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: ess
+
+  flyway:
+    enabled: true
+    locations: ${ESS_FLYWAY_LOCATIONS:filesystem:../shared-db/ess/migrations}
+    schemas: ess
+    default-schema: ess
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+  session:
+    store-type: redis
+    redis:
+      namespace: hris:ess:session
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  structured:
+    format:
+      console: ecs
