@@ -38,6 +38,13 @@ Satu sistem dirancang mendukung 4 skenario melalui pola **`tenant` → `company`
 
 > Prioritas rilis UI/QA pertama & detail lintas perusahaan sudah disepakati di [`docs/pending-decisions.md`](pending-decisions.md) (`P-21`): fokus v1 dimulai dari **1 Perusahaan** (+ uji dasar *Payroll Only* standalone), skema mendukung 1 maupun >1 `employment` untuk *group* (konsolidasi pajak/BPJS lintas `company` di fase lanjut), *billing/invoice* *outsourcing* di luar cakupan HRIS v1 (cukup export/rekap per `work_company_id`/klien), dan multi-zona waktu memakai UTC (`TIMESTAMPTZ`) + `timezone` IANA per `company`/lokasi kerja.
 
+**Aturan Data 4 Skenario (Disepakati — `H-06`)**:
+- **Mode *Payroll Only***: kolom `assignment` (`unit_id`, `position_id`, `shift_id`, `work_company_id`) boleh **`NULL`**; wajib minimal hanya `person` + `employment` + `pay_group` + komponen gaji/rekening.
+- **Rehire**: *reuse* `person`, buat **`employment` baru**, reaktivasi `user_account` dengan isolasi riwayat slip gaji per `employment`.
+- **Mutasi Lintas PT (*Group*)**: terminasi `employment` lama (tutup pajak/bukti potong) + buat `employment` baru di PT tujuan, dengan opsi *carry-over* masa kerja/sisa cuti.
+- **`ess` Multi-Employment Switcher**: bila `person` memiliki **>1 `employment` aktif** dalam 1 `tenant`, tampilkan *company/employment switcher* di `ess` (disembunyikan bila hanya 1).
+- **Status *Bench / Idle* (*Outsourcing*)**: bila `assignment` klien berakhir sementara kontrak aktif, status menjadi **`BENCH`** (gaji pokok jalan, tunjangan klien berhenti). Pindah klien di tengah bulan mendukung *split* rekap absensi/biaya per `work_company_id`.
+
 ---
 
 ## 2. Daftar Modul per Sub-Project
@@ -48,7 +55,7 @@ Satu sistem dirancang mendukung 4 skenario melalui pola **`tenant` → `company`
 3. `master-policy` — Master kalender kerja, hari libur, kebijakan perusahaan, aturan cuti, aturan absensi/toleransi, parameter payroll.
 4. `shift` — Definisi shift (termasuk shift lintas hari), jadwal kerja, penugasan shift & rotasi.
 5. `attendance` — Data absensi mentah & hasil rekonsiliasi (clock-in/out, keterlambatan, pulang cepat, lembur satu pintu `P-15`, koreksi absensi).
-6. `leave` — Manajemen cuti & izin, saldo/kuota cuti, accrual, carry-forward/expire `[TBD / PERLU DISKUSI]`.
+6. `leave` — Manajemen cuti & izin, `leave_type` dinamis, *reserve* saldo, accrual, carry-forward/expire, dan cuti *advance* (`H-02`).
 7. `career` — Riwayat karier, promosi, demosi, perubahan status kepegawaian.
 8. `mutation` — Mutasi unit/lokasi/jabatan/atasan dengan tanggal efektif.
 9. `disciplinary` — Surat Peringatan (skema level & dampak *configurable* `P-10`), masa berlaku, dan dampaknya.
@@ -59,12 +66,14 @@ Satu sistem dirancang mendukung 4 skenario melalui pola **`tenant` → `company`
 
 ### 2.2 `ess`
 1. `leave-permission` — Pengajuan cuti & izin (termasuk izin telat & pulang cepat), lampiran, pembatalan/penarikan pengajuan.
-2. `approval` — Daftar & aksi approval (`Approve` / `Minta Revisi` [`REQUEST_REVISION` → status `NEED_REVISION`] / `Reject`), tracking SLA & riwayat.
-3. `approval-delegation` — Pengaturan delegasi approval sementara (periode aktif, cakupan tipe pengajuan, pembatalan).
-4. `attendance` — Absensi mandiri (clock-in/out, validasi lokasi/selfie/perangkat `[TBD / PERLU DISKUSI]`) dan riwayat harian.
-5. `leave-balance-summary` — Informasi saldo cuti & rekap kehadiran karyawan.
-6. `payslip` — Akses lihat/unduh slip gaji periode terpublikasi (dengan proteksi akses dokumen).
-7. `notification-announcement` — Notifikasi transaksi (status pengajuan, pengingat SLA, delegasi) & pengumuman perusahaan.
+2. `overtime` — Pengajuan lembur karyawan (*feature toggle* mengikuti `P-15`, menulis ke `overtime_entry` dengan `source = WORKFLOW`).
+3. `approval` — Daftar & aksi approval (`Approve` / `Minta Revisi` [`REQUEST_REVISION` → status `NEED_REVISION`] / `Reject`), tracking SLA & riwayat.
+4. `approval-delegation` — Pengaturan delegasi approval sementara (periode aktif, cakupan tipe pengajuan, pembatalan).
+5. `exit-clearance-signoff` — Verifikasi/sign-off item checklist `exit-clearance` khusus bagi **Atasan Langsung** / `CLIENT_SUPERVISOR` tanpa perlu akses back-office `hrms` (`P-11`, `H-04`).
+6. `attendance` — Absensi mandiri (clock-in/out, validasi lokasi/selfie/perangkat `[TBD / PERLU DISKUSI]`) dan riwayat harian.
+7. `leave-balance-summary` — Informasi saldo cuti & rekap kehadiran karyawan.
+8. `payslip` — Akses lihat/unduh slip gaji periode terpublikasi (dengan proteksi akses dokumen).
+9. `notification-announcement` — Notifikasi transaksi (status pengajuan, pengingat SLA, delegasi) & pengumuman perusahaan.
 
 ### 2.3 `openapi`
 > Catatan path: mengikuti pola direktori yang sudah ada (`docs/hrms/{modules,qa}` dan `docs/ess/{modules,qa}`), fase `openapi` menggunakan `docs/openapi/{modules,qa}` (`L-02`).
@@ -142,7 +151,12 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
     - **Scan QR**: untuk absensi wajib di lokasi (mis. SPG toko), termasuk kebutuhan tampilan **layar QR / Kiosk Display** (*dynamic rotating QR token*) & opsi verifikasi berlapis.
     - **Clock-IN/OUT Istirahat (`BREAK_OUT`/`BREAK_IN`)**: *configurable hierarkis* (`tenant` → `company` → `shift`) dengan mode **`NONE`** *(default)*, **`LOG_ONLY`** *(hanya histori/flag)*, **`DEDUCT_EXCESS`** *(potong kelebihan durasi istirahat)*, atau **`DEDUCT_ACTUAL`** *(jam bersih = `OUT - IN - istirahat`)*; termasuk *edge case* lupa `BREAK_IN`, istirahat >1×/shift, dan istirahat lintas tengah malam.
   - Pengajuan izin telat/pulang cepat/cuti pada shift lintas hari dihitung terhadap jadwal shift aktif dan kalender hari libur yang berlaku.
-  - Kebijakan *grace period*, aturan perpindahan DST/multi-zona waktu (jika ada), dan aturan kerja di hari libur `[TBD / PERLU DISKUSI]`.
+  - **Edge case absensi & shift lintas hari (Disepakati — `H-03`)**:
+    - ***Max open session threshold***: bila melewati `shift_end + out_window` tanpa tap `OUT`, sesi otomatis ditandai **`MISSING_OUT`** agar *smart default* shift berikutnya kembali ke **`IN`**.
+    - **Makna toleransi telat (`grace period`)**: *configurable hierarkis* (`tenant` → `company` → `shift`) — **`FULL`** *(default: lewat grace dihitung penuh sejak jadwal mulai)* atau **`EXCESS_ONLY`** *(dihitung selisih setelah grace)*.
+    - **Shift lintas hari menyeberangi hari libur**: default v1 memakai **`BY_SHIFT_WORK_DATE`** (status kerja/libur mengacu tanggal mulai shift).
+    - **Lupa `BREAK_IN` sebelum `OUT`**: `OUT` tetap diizinkan (tidak memblokir karyawan pulang); istirahat ditutup otomatis sebagai **`MISSING_BREAK_IN`** + flag peringatan ke HR.
+    - **Split / double shift**: skema `shift_assignment` memakai PK `id` (bukan *unique* mutlak `(employment_id, work_date)`) dengan validasi anti-overlap rentang jam; UI v1 tetap fokus pada 1 shift/hari.
 - **Dampak lintas sub-project**:
   - `hrms` (`shift`, `attendance`, `master-policy`, `payroll`) menentukan jadwal efektif, perhitungan menit telat/pulang cepat, dan dampaknya ke payroll.
   - `ess` (`attendance`, `leave-permission`, `leave-balance-summary`) wajib menampilkan shift kerja yang benar pada pergantian tanggal dan menghitung durasi izin/cuti secara konsisten dengan `hrms`.
@@ -159,6 +173,12 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
     - Duplikat tipe sama (telat + telat, atau pulang cepat + pulang cepat): **ditolak**.
     - Cuti ½ hari (awal shift) + izin pulang cepat: **diizinkan**; cuti ½ hari (akhir shift) + izin telat: **diizinkan**.
     - Cuti ½ hari (awal shift) + izin telat, atau cuti ½ hari (akhir shift) + izin pulang cepat: **ditolak**.
+- **Aturan Dasar Modul `leave` (Disepakati — `H-02`)**:
+  - **Kategori perilaku & `leave_type` dinamis**: 4 kategori perilaku tetap di sistem (`QUOTA_PAID`, `NON_QUOTA_PAID`, `SICK`, `UNPAID`), sedangkan **jenis/nama cuti (`leave_type`) dinamis di DB** (HR bebas tambah/ubah/`NON_AKTIF`) lengkap dengan aturan masing-masing (kuota/accrual `LUMP_SUM`/`MONTHLY`/`ANNIVERSARY`, *carry-forward* & bulan hangus, wajib lampiran, boleh ½ hari, max hari per pengajuan, basis `BY_SHIFT_SCHEDULE` vs `CALENDAR_DAYS`).
+  - ***Reserve* saldo saat `SUBMIT` (`PENDING`)**: `available = entitled - used - reserved` memakai tipe **`NUMERIC(5,2)`** (mendukung `0.5` hari), dilindungi `SELECT ... FOR UPDATE` + DB `CHECK` constraint. `APPROVED` memindahkan `reserved → used`; `REJECTED`/`CANCELLED` melepas `reserved`.
+  - **Cuti ½ hari**: paruh awal/akhir shift ditentukan dari titik tengah jam kerja bersih shift; dampak ke tunjangan harian/uang makan mengikuti pengaturan per komponen di master komponen payroll (`P-15`).
+  - **Cuti *advance* (saldo negatif)**: *configurable* per `leave_type` via `allow_negative_balance` (default `false`) + `max_negative_days` (wajib terbatas), badge **`ADVANCE_LEAVE`**, *toggle* opsional approval tambahan (HR/Dept Head), pelunasan otomatis via *offset* accrual berikutnya, serta peringatan potongan/waive saat `exit-clearance` / *final payroll* (`P-11`).
+  - **Pembatalan cuti `APPROVED`**: sebelum hari-H & belum `LOCKED` melalui pengajuan batal cuti (default butuh approval atasan → saldo `used` kembali); sesudah hari-H hanya HR Admin (alasan + audit); jika periode `LOCKED`/`PAID` ditolak (`P-08`).
 - **Aturan SLA Approval**:
   - **Durasi SLA & backdate (Disepakati — `P-05`)**:
     - SLA *configurable* per jenis pengajuan di `master-policy` (basis **hari kerja**; satuan **jam** untuk izin mendadak seperti telat/pulang cepat).
@@ -167,6 +187,11 @@ Setiap modul di atas wajib memiliki **1 dokumen spesifikasi modul** dan **1 doku
   - **Aksi saat SLA terlampaui (Disepakati — `P-06`)**: gunakan alur bertahap **Reminder → Eskalasi** (tanpa *auto-approve* / *auto-reject* sebagai default). Saat SLA terlewati, item ditandai `OVERDUE`, reminder dikirim ulang, dan eskalasi diarahkan ke penerima yang **configurable via checklist/selection** di `master-policy` (mis. atasan 1 tingkat di atasnya, HR Admin, atau keduanya). Menjelang cutoff payroll, seluruh item `PENDING` muncul di daftar prioritas HR/Payroll.
   - **Delegasi approval (Disepakati — `P-07`)**: delegasi hanya berlaku pada rentang tanggal aktif dan tipe pengajuan yang didelegasikan; aksi yang dilakukan delegasi wajib menyimpan identitas **approver aktual (`acted_by`)** sekaligus **pemberi delegasi (`delegated_from`)**. Aturan lintas level/departemen/company dan batas maksimal durasi (default 30 hari) **configurable di `master-policy`**, dengan batas keras tetap dalam 1 `tenant` & sesuai cakupan `company`/klien yang diizinkan. Saat delegasi berakhir, item `PENDING` **otomatis kembali ke approver asli**. Pembatalan lebih awal dapat dilakukan oleh pemberi delegasi atau HR Admin (tercatat di audit log).
   - **Hard rules pengaman**: pencegahan *self-approval*, *self-delegation*, *circular delegation* (`A → B → A`), dan larangan delegasi ke karyawan **non-aktif / sedang proses exit** wajib ditegakkan.
+  - **Edge case workflow approval (Disepakati — `H-05`)**:
+    - **Batas waktu `NEED_REVISION`**: *configurable* (default **3 hari kerja** atau otomatis **`EXPIRED`/`CANCELLED`** saat melewati `attendance_cutoff`), agar tanggal & saldo yang di-*reserve* kembali terbuka.
+    - **Larangan *transitive / chain delegation***: jika `A → B` lalu `B → C`, **`C` tidak mewarisi** antrian delegasi milik `A` (antrian `A` tetap kembali ke `A` atau naik ke jalur eskalasi).
+    - **Hak penerima eskalasi `OVERDUE` (`P-06`)**: *configurable* per `tenant`/`company` — **`NOTIFY_ONLY`** atau **`ACTIONABLE_APPROVE`** *(default: boleh `Approve`/`Reject`/`Minta Revisi`, tercatat `acted_by` + `escalated_from`)*.
+    - **Multi-level approval**: siapkan dukungan **`1–3` level approval *configurable*** per jenis pengajuan di `master-policy`.
 - **Dampak lintas sub-project**:
   - `ess` (`leave-permission`, `approval`, `approval-delegation`, `notification-announcement`) menjalankan interaksi pengajuan, approval, delegasi, dan notifikasi SLA.
   - `hrms` (`master-policy`, `leave`, `attendance`, `audit-versioning`) menjadi sumber aturan SLA, validasi overlap final, saldo cuti, dan pencatatan audit.
