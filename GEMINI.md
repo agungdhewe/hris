@@ -105,6 +105,22 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 - Penamaan migration: sequential `V1__...`, `V2__...` (atau `V<YYYYMMDDHHMM>__<deskripsi_singkat>.sql` bila tim menghendaki timestamp). Migration yang sudah dijalankan di lingkungan bersama **immutable** (tidak boleh diedit; perubahan baru wajib file baru).
 - Wajib ada constraint unik/idempotency key, index query utama, dan tabel audit. Strategi backup, retention, dan partisi tabel besar (absensi, audit log) `[TBD / PERLU DISKUSI]`.
 
+### 2.4 Konvensi Layering Backend (`Controller → Service → Repository`) *(Disepakati)*
+- **`Controller`**: hanya menangani HTTP request/response, `@Valid` DTO/`record`, otorisasi awal (`@PreAuthorize`), serta konteks sesi/`correlation_id`. **Dilarang** memanggil `Repository`, `EntityManager`, `JdbcTemplate`, atau menulis query/logika bisnis langsung di `Controller` (termasuk untuk endpoint baca sederhana — tetap lewat `Service` tipis).
+- **`Service`**: pusat seluruh logika bisnis, batas `@Transactional`, validasi domain (overlap, *lock period*, *data scoping* & RLS `app.tenant_id`), `Idempotency-Key`, masking/enkripsi PII, `AuditLogService`, dan orkestrasi RustFS / `notification_outbox`.
+- **`Repository`**: satu-satunya lapisan akses PostgreSQL (Spring Data JPA / `JdbcTemplate` *parameterized query*); **dilarang** memuat logika HTTP/bisnis.
+- **Design Pattern & Standar Coding Efisien**:
+  - **Package-by-Feature**: kelompokkan kode per modul (mis. `hris.hrms.employee.{controller,service,repository,dto,domain}`).
+  - **Strategy Pattern**: untuk aturan yang sering berubah/berbeda antar klien (`Pph21TaxCalculator` `P-22`, prorata `P-14`, validator absensi `Geofence`/`QR`/`Free`).
+  - **State Machine Eksplisit**: `sealed interface` + `switch` exhaustive untuk transisi `leave_request`, `payroll_period`, dan `payroll_run`.
+  - **Value Object (`record`)**: mis. `DateRange`, `Money` (`BigDecimal` + `HALF_UP`), dan typed **`@ConfigurationProperties` (`record` + `@Validated`)** untuk *fail-fast* config runtime.
+  - **Port / Adapter Tipis**: bungkus I/O eksternal (`DocumentStoragePort` RustFS, `MalwareScannerPort` ClamAV/no-op, `EmailSenderPort` SMTP/SES) agar mudah di-unit-test.
+  - **ArchUnit Guard** *(direkomendasikan)*: test otomatis untuk mencegah `Controller` memanggil `Repository` langsung, `ess` bergantung ke `hrms`, atau `hrms`/`ess` bergantung ke `openapi`.
+  - **Inject `java.time.Clock`**: hindari `Instant.now()`/`LocalDate.now()` langsung di `Service` agar uji shift lintas hari, `BACKDATE`, SLA `OVERDUE`, SP `EXPIRED`, dan batas 90 hari pasca exit deterministik.
+  - **Query & Pool Hygiene**: wajib `spring.jpa.open-in-view=false` dan dilarang `findAll()` tanpa paginasi pada tabel bervolume besar (`employee`, `attendance_log`, `payroll_line`, `audit_log`).
+  - **Testcontainers PostgreSQL 18**: integration test skema/RLS/trigger wajib berjalan di PostgreSQL asli (dilarang menggantinya dengan H2).
+  - **Kontrak Error Seragam**: gunakan satu `ApiErrorResponse` di `contracts/` (`code`, `message`, `correlation_id`, `field_errors[]`) lintas `hrms`/`ess`/`openapi`.
+
 ---
 
 ## 3. Standar Keamanan Siber

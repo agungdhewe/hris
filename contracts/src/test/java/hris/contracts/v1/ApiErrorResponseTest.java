@@ -17,9 +17,9 @@ class ApiErrorResponseTest {
 
         assertEquals("VALIDATION_ERROR", error.code());
         assertEquals("Input tidak valid", error.message());
-        assertEquals("corr-123", error.correlationId());
+        assertEquals("corr-123", error.correlation_id());
         assertNotNull(error.timestamp());
-        assertEquals(List.of(), error.violations());
+        assertEquals(List.of(), error.field_errors());
     }
 
     @Test

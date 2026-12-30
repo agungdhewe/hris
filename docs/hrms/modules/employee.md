@@ -71,7 +71,8 @@ Mengelola seluruh data induk karyawan dengan pemisahan **3 lapis** (`person` →
   - `employment`, `employment_bank_account`
   - `assignment` (`valid_from`, `valid_to`, `is_primary`, `status`: `ACTIVE`/`BENCH`/`ENDED`)
 - **Field sensitif / PII**: `nik_*`, `npwp_*`, `bank_account_number_*` (dukungan enkripsi kolom runtime `P-19`), serta `no_kk`, `bpjs_kes_no`, `bpjs_tk_no`, telepon/alamat pribadi (wajib masking UI/log; cakupan enkripsi tambahan `[TBD / PERLU DISKUSI]`).
-- **Dokumen terkait (RustFS)**: foto profil, KTP, KK, NPWP, kontrak kerja, ijazah/sertifikat, lampiran lainnya.
+- **Dokumen terkait (RustFS)**: foto profil (`doc_category = 'PROFILE_PHOTO'`), KTP, KK, NPWP, kontrak kerja, ijazah/sertifikat, lampiran lainnya.
+  - **Data sample foto (`dev` only)**: tersedia koleksi sample `shared-db/pic/<employee_id>.jpg` (`1.jpg`–`153.jpg`). Saat seeding environment `dev`, foto tersebut diunggah ke **bucket privat RustFS** (tetap memakai object key **UUID acak + prefix `tenant_id`**, `scan_status = 'CLEAN'`, bukan diserve langsung dari filesystem `shared-db/pic/`) dan ditautkan sebagai `person_document` kategori `PROFILE_PHOTO` melalui *streaming proxy* terotorisasi (`P-19`, `H-07`).
 - **Kebijakan penghapusan data**:
   - `person`, `employment`, `assignment`, `employment_bank_account`, `user_account`: **`NON_AKTIF`** / terminasi resmi — **dilarang `HARD_DELETE`** (menjaga integritas histori payroll, pajak, SP, dan audit).
   - `person_document`: **`SOFT_DELETE`** (`deleted_at`, `deleted_by`, `delete_reason`) untuk dokumen yang sudah terhubung ke `employment` aktif; **`HARD_DELETE`** hanya untuk file *temporary* upload yang batal disimpan (dibersihkan *scheduled cleanup job* ber-ShedLock >24 jam — `M-01`).

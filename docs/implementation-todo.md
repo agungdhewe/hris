@@ -12,17 +12,17 @@
 
 ## Fase 0 — Fondasi Infrastruktur & Verifikasi Awal (`hrms` & `ess`)
 
-- [ ] **0.1 Verifikasi `V1` & `auth-onboarding` gap**:
-  - Pastikan `shared-db/hrms/migrations/V1__init_foundation.sql` sudah memuat `user_invitation` & `password_reset_token` (dari [`auth-onboarding.md`](hrms/modules/auth-onboarding.md)) — jika belum, buat migrasi baru **`V2__auth_onboarding.sql`** (*jangan edit `V1` bila sudah pernah dijalankan!*).
-- [ ] **0.2 Jalankan & verifikasi Gradle build**: `./gradlew compileJava test` bersih (Java 25 toolchain).
-- [ ] **0.3 Koneksi runtime & konfigurasi `.env`**: pastikan PostgreSQL 18, Redis, RustFS, dan Flyway berjalan dari DB kosong tanpa `ddl-auto` (`validate`).
-- [ ] **0.4 `TenantContext` & PostgreSQL RLS**: filter/interceptor transaksi wajib mengeksekusi `SET LOCAL app.tenant_id = :tid` (memakai `NULLIF(current_setting('app.tenant_id', true), '')::bigint`).
-- [ ] **0.5 `CorrelationIdFilter` + Structured JSON Log**: generate/teruskan header `X-Correlation-Id` ke MDC log (`stdout`/`stderr`, tanpa PII/secret) dan kembalikan `correlation_id` pada error `5xx`.
-- [ ] **0.6 Global Exception Handler**: response error terstruktur (tanpa stack trace / SQL mentah), termasuk `400`/`401`/`403`/`404`/`409`/`429`.
-- [ ] **0.7 `IdempotencyService`**: dukungan header `Idempotency-Key` (TTL default: 24 jam absensi/pengajuan/approval, 7 hari master/mutasi, 90 hari payroll/webhook).
-- [ ] **0.8 `AuditLogService` (`audit-versioning`)**: tulis *append-only* ke `audit_log` (`actor_type`, `tenant_id`, `company_id`, masking PII serializer, larang secret/password/token).
-- [ ] **0.9 `NotificationOutboxService` + ShedLock Worker**: worker asinkron dengan iterasi per `tenant_id` (`SET LOCAL app.tenant_id`), *exponential backoff*, dan *rate limiting* email.
-- [ ] **0.10 Core Frontend Helper (Hybrid 1-ke-1)**: lengkapi `static/js/core/{template,format,ui}.js` (`fetch()` auto-CSRF & handle `401`, toast **`top-center`**, custom dialog konfirmasi, *busy state* `cursor: wait`, `Ctrl+S`/`Cmd+S`, `Esc` *Modal Stack*, *searchable combobox*, perataan grid: status/checkbox/integer rata tengah, uang rata kanan tanpa simbol mata uang).
+- [x] **0.1 Verifikasi `V1` & `auth-onboarding` gap**:
+  - Pastikan `shared-db/hrms/migrations/V1__init_foundation.sql` sudah memuat `user_invitation` & `password_reset_token` (dari [`auth-onboarding.md`](hrms/modules/auth-onboarding.md)) — jika belum, buat migrasi baru **`V2__auth_onboarding.sql`** (*jangan edit `V1` bila sudah pernah dijalankan!*). *(Selesai: dibuat `shared-db/hrms/migrations/V2__auth_onboarding.sql`)*
+- [x] **0.2 Jalankan & verifikasi Gradle build**: `./gradlew compileJava test` bersih (Java 25 toolchain).
+- [ ] **0.3 Koneksi runtime & konfigurasi `.env`**: pastikan PostgreSQL 18, Redis, RustFS, dan Flyway berjalan dari DB kosong tanpa `ddl-auto` (`validate`). *(Pending: PostgreSQL 18 / Redis / RustFS belum aktif di environment lokal saat verifikasi)*
+- [x] **0.4 `TenantContext` & PostgreSQL RLS**: filter/interceptor transaksi wajib mengeksekusi `SET LOCAL app.tenant_id = :tid` (memakai `NULLIF(current_setting('app.tenant_id', true), '')::bigint`).
+- [x] **0.5 `CorrelationIdFilter` + Structured JSON Log**: generate/teruskan header `X-Correlation-Id` ke MDC log (`stdout`/`stderr`, tanpa PII/secret) dan kembalikan `correlation_id` pada error `5xx`.
+- [x] **0.6 Global Exception Handler**: response error terstruktur (tanpa stack trace / SQL mentah), termasuk `400`/`401`/`403`/`404`/`409`/`429`.
+- [x] **0.7 `IdempotencyService`**: dukungan header `Idempotency-Key` (TTL default: 24 jam absensi/pengajuan/approval, 7 hari master/mutasi, 90 hari payroll/webhook).
+- [x] **0.8 `AuditLogService` (`audit-versioning`)**: tulis *append-only* ke `audit_log` (`actor_type`, `tenant_id`, `company_id`, masking PII serializer, larang secret/password/token).
+- [x] **0.9 `NotificationOutboxService` + ShedLock Worker**: worker asinkron dengan iterasi per `tenant_id` (`SET LOCAL app.tenant_id`), *exponential backoff*, dan *rate limiting* email.
+- [x] **0.10 Core Frontend Helper (Hybrid 1-ke-1)**: lengkapi `static/js/core/{template,format,ui}.js` (`fetch()` auto-CSRF & handle `401`, toast **`top-center`**, custom dialog konfirmasi, *busy state* `cursor: wait`, `Ctrl+S`/`Cmd+S`, `Esc` *Modal Stack*, *searchable combobox*, perataan grid: status/checkbox/integer rata tengah, uang rata kanan tanpa simbol mata uang).
 
 ---
 
@@ -44,6 +44,7 @@
   - [ ] Mode ***Payroll Only*** (`assignment` nullable) & alur ***Rehire*** (*reuse* `person`).
   - [ ] Enkripsi kolom PII runtime (`FieldCryptoService` AES-256-GCM + `key_version` + `blind_index` HMAC `tenant_id:field_name:normalized` + `pg_advisory_xact_lock` saat rotasi `blind_index` + *crypto self-test in-memory* saat startup).
   - [ ] Upload/download dokumen **RustFS** (`person_document`, UUID object key, batas 2/5 MB, *magic bytes*, *streaming proxy* ber-header `nosniff`/`CSP: default-src 'none'; sandbox`/`attachment`, abstraksi ClamAV `PENDING_SCAN → CLEAN / INFECTED`, cleanup job *orphan* >24 jam).
+  - [ ] **Seeder foto sample (`dev` only)**: muat `shared-db/pic/<employee_id>.jpg` (`1.jpg`–`153.jpg`) ke bucket privat **RustFS** (object key UUID + prefix `tenant_id`, `doc_category = 'PROFILE_PHOTO'`, `scan_status = 'CLEAN'`, pakai `Path.of(...)`) — jangan serve langsung dari filesystem di produksi.
   - [ ] Fitur ***unmask* PII** & *bulk export* CSV/Excel wajib tercatat di `audit_log`.
   - [ ] Scoping RBAC tegas `employer_company_id` vs `work_company_id` (`CLIENT_SUPERVISOR`).
   - [ ] Test sesuai [`employee-test.md`](hrms/qa/employee-test.md).
