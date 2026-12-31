@@ -1,0 +1,118 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <div>
+                <h1>Jabatan</h1>
+                <p class="menu-subtitle">Master daftar jabatan (job position) dan grade per perusahaan</p>
+            </div>
+            <div class="menu-actions">
+                <button type="button" class="btn btn-outline btn-filter" data-action="toggle-filter" aria-expanded="false">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>Filter</span>
+                    <span class="badge badge-neutral filter-count-badge" data-slot="filter-count" hidden>0</span>
+                </button>
+                <button type="button" class="btn btn-primary" data-action="new-position">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Tambah Jabatan</span>
+                </button>
+            </div>
+        </div>
+
+        <form data-slot="filter-panel" class="filter-panel" hidden novalidate>
+            <div class="filter-grid">
+                <div class="form-field">
+                    <label for="pos-filter-q">Cari Kode / Nama Jabatan</label>
+                    <input id="pos-filter-q" name="query" type="text" placeholder="Ketik kode atau nama jabatan...">
+                </div>
+                <div class="form-field">
+                    <label for="pos-filter-grade">Grade</label>
+                    <input id="pos-filter-grade" name="grade" type="text" placeholder="mis. G4">
+                </div>
+                <div class="form-field">
+                    <label for="pos-filter-status">Status</label>
+                    <select id="pos-filter-status" name="status">
+                        <option value="">Semua Status</option>
+                        <option value="ACTIVE">AKTIF</option>
+                        <option value="INACTIVE">NON_AKTIF</option>
+                    </select>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm">Terapkan</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="reset-filter">Reset Filter</button>
+            </div>
+        </form>
+
+        <div class="table-wrap table-grid-scroll">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Jabatan</th>
+                    <th class="d-none d-md-table-cell">Perusahaan</th>
+                    <th class="cell-center">Grade</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="row">
+    <tr>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="positionCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="name"></a>
+            </div>
+        </td>
+        <td class="d-none d-md-table-cell" data-field="companyName"></td>
+        <td class="cell-center text-mono" data-field="gradeCode"></td>
+        <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
+    </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="stack-panel">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Kode Jabatan</span>
+                <span class="detail-value text-mono" data-field="positionCode"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Perusahaan</span>
+                <span class="detail-value" data-field="companyName"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Grade</span>
+                <span class="detail-value text-mono" data-field="gradeCode"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Status</span>
+                <div><span class="badge" data-field="statusLabel"></span></div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<template data-tpl="edit-form">
+    <form data-form="position" class="form-grid" novalidate>
+        <div class="form-field form-field-full" data-slot="company-combo-wrap">
+            <label>Perusahaan</label>
+            <div data-slot="company-combo"></div>
+        </div>
+        <div class="form-field">
+            <label for="pos-code">Kode Jabatan</label>
+            <input id="pos-code" name="positionCode" type="text" maxlength="50" placeholder="mis. POS-MGR" required>
+        </div>
+        <div class="form-field">
+            <label for="pos-grade">Grade (Opsional)</label>
+            <input id="pos-grade" name="gradeCode" type="text" maxlength="30" placeholder="mis. G4">
+        </div>
+        <div class="form-field form-field-full">
+            <label for="pos-name">Nama Jabatan</label>
+            <input id="pos-name" name="name" type="text" maxlength="150" placeholder="Nama jabatan resmi" required>
+        </div>
+    </form>
+</template>

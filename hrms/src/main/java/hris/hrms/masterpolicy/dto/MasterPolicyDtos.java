@@ -84,11 +84,23 @@ public record MasterPolicyDtos() {
             @NotBlank @Size(max = 150) String name
     ) {}
 
+    public record UpdateOrgUnitRequest(
+            Long parentUnitId,
+            @NotBlank @Size(max = 150) String name,
+            @NotNull Integer version
+    ) {}
+
     public record CreateJobPositionRequest(
             @NotNull Long companyId,
             @NotBlank @Size(max = 50) String positionCode,
             @NotBlank @Size(max = 150) String name,
             @Size(max = 30) String gradeCode
+    ) {}
+
+    public record UpdateJobPositionRequest(
+            @NotBlank @Size(max = 150) String name,
+            @Size(max = 30) String gradeCode,
+            @NotNull Integer version
     ) {}
 
     public record CreatePayGroupRequest(

@@ -205,6 +205,17 @@ public class MasterOrgController {
                 .body(orgService.createOrgUnit(actor, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent")));
     }
 
+    @PutMapping("/org-units/{id}")
+    public OrgUnitRow updateOrgUnit(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("id") long id,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody UpdateOrgUnitRequest request,
+            HttpServletRequest http
+    ) {
+        return orgService.updateOrgUnit(actor, id, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent"));
+    }
+
     @PostMapping("/org-units/{id}/deactivate")
     public ResponseEntity<Void> deactivateOrgUnit(
             @AuthenticationPrincipal HrisSessionPrincipal actor,
@@ -236,5 +247,28 @@ public class MasterOrgController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(orgService.createJobPosition(actor, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent")));
+    }
+
+    @PutMapping("/job-positions/{id}")
+    public JobPositionRow updateJobPosition(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("id") long id,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody UpdateJobPositionRequest request,
+            HttpServletRequest http
+    ) {
+        return orgService.updateJobPosition(actor, id, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent"));
+    }
+
+    @PostMapping("/job-positions/{id}/deactivate")
+    public ResponseEntity<Void> deactivateJobPosition(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("id") long id,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody DeactivateRequest request,
+            HttpServletRequest http
+    ) {
+        orgService.deactivateJobPosition(actor, id, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent"));
+        return ResponseEntity.noContent().build();
     }
 }

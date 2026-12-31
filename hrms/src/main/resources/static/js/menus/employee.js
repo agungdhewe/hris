@@ -82,6 +82,7 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
 
     const tbody = containerEl.querySelector('[data-slot="rows"]');
     const filterForm = containerEl.querySelector('[data-slot="filter-panel"]');
+    const filterToggleBtn = containerEl.querySelector('[data-action="toggle-filter"]');
     const filterCountEl = containerEl.querySelector('[data-slot="filter-count"]');
     const paginationEl = containerEl.querySelector('[data-slot="pagination"]');
 
@@ -92,8 +93,11 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
         const queryVal = filterForm.elements.query.value.trim();
         const statusVal = filterForm.elements.status.value.trim();
         const activeCount = (queryVal ? 1 : 0) + (statusVal ? 1 : 0);
-        filterCountEl.textContent = String(activeCount);
-        filterCountEl.className = `badge ${activeCount > 0 ? 'badge-info' : 'badge-neutral'}`;
+        if (filterCountEl) {
+            filterCountEl.textContent = String(activeCount);
+            filterCountEl.hidden = activeCount === 0;
+        }
+        filterToggleBtn?.classList.toggle('has-active', activeCount > 0);
         return { queryVal: queryVal.toLowerCase(), statusVal, activeCount };
     }
 
@@ -157,11 +161,17 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
                 renderAvatar(tr.querySelector('[data-slot="avatar"]'), item.fullName);
                 const viewLink = tr.querySelector('[data-action="view"]');
                 if (isSupervisorOnly) {
+                    tr.classList.remove('grid-row-clickable');
                     viewLink.removeAttribute('href');
                     viewLink.classList.remove('grid-view-link');
                 } else {
-                    viewLink.addEventListener('click', (e) => {
-                        e.preventDefault();
+                    tr.addEventListener('click', (e) => {
+                        if (e.target.closest('button, input, select, textarea')) {
+                            return;
+                        }
+                        if (e.target.closest('[data-action="view"]')) {
+                            e.preventDefault();
+                        }
                         openDetail(item.employmentId);
                     });
                 }
@@ -188,6 +198,38 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
         let currentDetail = null;
         let companies = [];
         let sites = [];
+
+        function renderScopeChips(container, list, labelFn, onRemove = null, chipClass = '') {
+            container.replaceChildren();
+            const activeRows = Array.isArray(list) ? list.filter((r) => r.active !== false) : [];
+            if (activeRows.length === 0) {
+                const span = document.createElement('span');
+                span.className = 'text-muted';
+                span.textContent = 'Tidak ada cakupan tambahan.';
+                container.appendChild(span);
+                return;
+            }
+            for (const item of activeRows) {
+                const chip = document.createElement('span');
+                chip.className = chipClass ? `scope-chip ${chipClass}` : 'scope-chip';
+                const lbl = labelFn(item);
+                const txt = document.createElement('span');
+                txt.textContent = lbl;
+                chip.appendChild(txt);
+
+                if (onRemove) {
+                    const rm = document.createElement('button');
+                    rm.type = 'button';
+                    rm.className = 'chip-remove-btn';
+                    rm.setAttribute('aria-label', `Nonaktifkan ${lbl}`);
+                    rm.title = `Nonaktifkan ${lbl}`;
+                    rm.textContent = '×';
+                    rm.addEventListener('click', () => onRemove(item, lbl));
+                    chip.appendChild(rm);
+                }
+                container.appendChild(chip);
+            }
+        }
 
         await openCrudFlow({
             initialMode: 'view',
@@ -267,218 +309,37 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
                     : (currentDetail.siteId ? `#${currentDetail.siteId}` : '-');
 
                 const allowedSitesChips = frag.querySelector('[data-slot="allowed-sites-chips"]');
-                const allowedSiteAddRow = frag.querySelector('[data-slot="allowed-site-add"]');
-                const allowedSiteComboEl = frag.querySelector('[data-slot="allowed-site-combo"]');
                 const allowedCompaniesChips = frag.querySelector('[data-slot="allowed-companies-chips"]');
-                const allowedCompanyAddRow = frag.querySelector('[data-slot="allowed-company-add"]');
-                const allowedCompanyComboEl = frag.querySelector('[data-slot="allowed-company-combo"]');
 
-                function renderScopeChips(container, list, labelFn, onRemove) {
-                    container.replaceChildren();
-                    const activeRows = Array.isArray(list) ? list.filter((r) => r.active !== false) : [];
-                    if (activeRows.length === 0) {
-                        const span = document.createElement('span');
-                        span.className = 'text-muted';
-                        span.textContent = 'Tidak ada cakupan tambahan.';
-                        container.appendChild(span);
-                        return;
-                    }
-                    for (const item of activeRows) {
-                        const chip = document.createElement('span');
-                        chip.className = 'scope-chip';
-                        const lbl = labelFn(item);
-                        const txt = document.createElement('span');
-                        txt.textContent = lbl;
-                        chip.appendChild(txt);
-
-                        if (perms.canUpdate !== false && onRemove) {
-                            const rm = document.createElement('button');
-                            rm.type = 'button';
-                            rm.className = 'chip-remove-btn';
-                            rm.setAttribute('aria-label', `Nonaktifkan ${lbl}`);
-                            rm.title = `Nonaktifkan ${lbl}`;
-                            rm.textContent = '×';
-                            rm.addEventListener('click', () => onRemove(item, lbl));
-                            chip.appendChild(rm);
-                        }
-                        container.appendChild(chip);
-                    }
-                }
-
-                async function loadAllowedScopes() {
-                    const [asResp, acResp] = await Promise.all([
-                        apiFetch(`/api/v1/employees/${employmentId}/allowed-sites`),
-                        apiFetch(`/api/v1/employees/${employmentId}/allowed-companies`)
-                    ]);
-                    if (asResp.ok) {
-                        const rows = await asResp.json();
-                        renderScopeChips(
-                            allowedSitesChips,
-                            rows,
-                            (r) => {
-                                const s = siteMap.get(r.siteId);
-                                return s ? `${s.siteCode} — ${s.name}` : `Site #${r.siteId}`;
-                            },
-                            async (r, labelText) => {
-                                const reason = await promptReasonDialog({
-                                    title: 'Nonaktifkan Allowed Site?',
-                                    message: `Cabut izin absensi karyawan pada ${labelText}.`,
-                                    confirmText: 'Nonaktifkan',
-                                    variant: 'danger'
-                                });
-                                if (!reason) return;
-                                const del = await apiFetch(`/api/v1/employees/${employmentId}/allowed-sites/${r.id}/deactivate`, {
-                                    method: 'POST',
-                                    idempotencyKey: crypto.randomUUID(),
-                                    body: JSON.stringify({ reason })
-                                });
-                                if (del.ok) {
-                                    showToast('Allowed site dinonaktifkan.', 'info');
-                                    await loadAllowedScopes();
-                                } else {
-                                    const err = await del.json().catch(() => ({}));
-                                    showToast(err.message || 'Gagal menonaktifkan allowed site.', 'danger');
-                                }
-                            }
-                        );
-                        if (perms.canUpdate !== false) {
-                            allowedSiteAddRow.hidden = false;
-                        }
-                    } else {
-                        renderScopeChips(allowedSitesChips, [], () => '');
-                    }
-
-                    if (acResp.ok) {
-                        const rows = await acResp.json();
-                        renderScopeChips(
-                            allowedCompaniesChips,
-                            rows,
-                            (r) => {
-                                const c = compMap.get(r.companyId);
-                                return c ? `${c.companyCode} — ${c.name}` : `Company #${r.companyId}`;
-                            },
-                            async (r, labelText) => {
-                                const reason = await promptReasonDialog({
-                                    title: 'Nonaktifkan Allowed Company?',
-                                    message: `Cabut akses multi-perusahaan untuk ${labelText}.`,
-                                    confirmText: 'Nonaktifkan',
-                                    variant: 'danger'
-                                });
-                                if (!reason) return;
-                                const del = await apiFetch(`/api/v1/employees/${employmentId}/allowed-companies/${r.id}/deactivate`, {
-                                    method: 'POST',
-                                    idempotencyKey: crypto.randomUUID(),
-                                    body: JSON.stringify({ reason })
-                                });
-                                if (del.ok) {
-                                    showToast('Allowed company dinonaktifkan.', 'info');
-                                    await loadAllowedScopes();
-                                } else {
-                                    const err = await del.json().catch(() => ({}));
-                                    showToast(err.message || 'Gagal menonaktifkan allowed company.', 'danger');
-                                }
-                            }
-                        );
-                        if (perms.canUpdate !== false) {
-                            allowedCompanyAddRow.hidden = false;
-                        }
-                    } else {
-                        renderScopeChips(allowedCompaniesChips, [], () => '');
-                    }
-                }
-
-                let pickedAllowedSiteId = null;
-                const siteComboApi = createSearchableCombobox(allowedSiteComboEl, {
-                    options: sites.map((s) => ({
-                        value: s.id,
-                        name: s.name,
-                        code: s.siteCode,
-                        active: s.active !== false
-                    })),
-                    placeholder: '-- Pilih Site Absensi --',
-                    unitLabel: 'site',
-                    onSelect: (opt) => { pickedAllowedSiteId = opt ? Number(opt.value) : null; }
-                });
-                const addSiteBtn = frag.querySelector('[data-action="add-allowed-site"]');
-                addSiteBtn.addEventListener('click', async () => {
-                    if (!pickedAllowedSiteId) {
-                        setFieldError(allowedSiteComboEl, 'Pilih site terlebih dahulu.');
-                        siteComboApi.input.focus();
-                        return;
-                    }
-                    setButtonBusy(addSiteBtn, 'Menambah...');
-                    try {
-                        const addResp = await apiFetch(`/api/v1/employees/${employmentId}/allowed-sites`, {
-                            method: 'POST',
-                            idempotencyKey: crypto.randomUUID(),
-                            body: JSON.stringify({
-                                siteId: pickedAllowedSiteId,
-                                validFrom: todayIsoDate()
-                            })
-                        });
-                        if (addResp.ok) {
-                            pickedAllowedSiteId = null;
-                            siteComboApi.setValue(null);
-                            showToast('Allowed site ditambahkan.', 'success');
-                            await loadAllowedScopes();
-                        } else {
-                            const err = await addResp.json().catch(() => ({}));
-                            showToast(err.message || 'Gagal menambah allowed site.', 'danger');
-                        }
-                    } finally {
-                        clearButtonBusy(addSiteBtn);
-                    }
-                });
-
-                let pickedAllowedCompanyId = null;
-                const compComboApi = createSearchableCombobox(allowedCompanyComboEl, {
-                    options: companies.map((c) => ({
-                        value: c.id,
-                        name: c.name,
-                        code: c.companyCode,
-                        active: c.active !== false
-                    })),
-                    placeholder: '-- Pilih Perusahaan --',
-                    unitLabel: 'perusahaan',
-                    onSelect: (opt) => { pickedAllowedCompanyId = opt ? Number(opt.value) : null; }
-                });
-                const addCompBtn = frag.querySelector('[data-action="add-allowed-company"]');
-                addCompBtn.addEventListener('click', async () => {
-                    if (!pickedAllowedCompanyId) {
-                        setFieldError(allowedCompanyComboEl, 'Pilih perusahaan terlebih dahulu.');
-                        compComboApi.input.focus();
-                        return;
-                    }
-                    setButtonBusy(addCompBtn, 'Menambah...');
-                    try {
-                        const addResp = await apiFetch(`/api/v1/employees/${employmentId}/allowed-companies`, {
-                            method: 'POST',
-                            idempotencyKey: crypto.randomUUID(),
-                            body: JSON.stringify({
-                                companyId: pickedAllowedCompanyId,
-                                validFrom: todayIsoDate()
-                            })
-                        });
-                        if (addResp.ok) {
-                            pickedAllowedCompanyId = null;
-                            compComboApi.setValue(null);
-                            showToast('Allowed company ditambahkan.', 'success');
-                            await loadAllowedScopes();
-                        } else {
-                            const err = await addResp.json().catch(() => ({}));
-                            showToast(err.message || 'Gagal menambah allowed company.', 'danger');
-                        }
-                    } finally {
-                        clearButtonBusy(addCompBtn);
-                    }
-                });
-
-                await loadAllowedScopes();
+                const [asResp, acResp] = await Promise.all([
+                    apiFetch(`/api/v1/employees/${employmentId}/allowed-sites`),
+                    apiFetch(`/api/v1/employees/${employmentId}/allowed-companies`)
+                ]);
+                renderScopeChips(
+                    allowedSitesChips,
+                    asResp.ok ? await asResp.json() : [],
+                    (r) => {
+                        const s = siteMap.get(r.siteId);
+                        return s ? `${s.siteCode} — ${s.name}` : `Site #${r.siteId}`;
+                    },
+                    null,
+                    'scope-chip-site'
+                );
+                renderScopeChips(
+                    allowedCompaniesChips,
+                    acResp.ok ? await acResp.json() : [],
+                    (r) => {
+                        const c = compMap.get(r.companyId);
+                        return c ? `${c.companyCode} — ${c.name}` : `Company #${r.companyId}`;
+                    },
+                    null,
+                    'scope-chip-company'
+                );
 
                 const actions = [];
                 if (perms.canUpdate !== false) {
                     actions.push({
-                        label: 'Edit Penempatan',
+                        label: 'Edit',
                         className: 'btn btn-primary',
                         onClick: switchToEdit
                     });
@@ -609,8 +470,171 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
                     onSelect: (opt) => { positionId = opt ? Number(opt.value) : null; }
                 });
 
+                const siteMap = new Map(sites.map((s) => [s.id, s]));
+                const compMap = new Map(companies.map((c) => [c.id, c]));
+                const editAllowedSitesChips = frag.querySelector('[data-slot="edit-allowed-sites-chips"]');
+                const editAllowedSiteComboEl = frag.querySelector('[data-slot="edit-allowed-site-combo"]');
+                const editAllowedCompaniesChips = frag.querySelector('[data-slot="edit-allowed-companies-chips"]');
+                const editAllowedCompanyComboEl = frag.querySelector('[data-slot="edit-allowed-company-combo"]');
+
+                async function loadEditAllowedScopes() {
+                    const [asResp, acResp] = await Promise.all([
+                        apiFetch(`/api/v1/employees/${employmentId}/allowed-sites`),
+                        apiFetch(`/api/v1/employees/${employmentId}/allowed-companies`)
+                    ]);
+                    renderScopeChips(
+                        editAllowedSitesChips,
+                        asResp.ok ? await asResp.json() : [],
+                        (r) => {
+                            const s = siteMap.get(r.siteId);
+                            return s ? `${s.siteCode} — ${s.name}` : `Site #${r.siteId}`;
+                        },
+                        async (r, labelText) => {
+                            const reason = await promptReasonDialog({
+                                title: 'Nonaktifkan Allowed Site?',
+                                message: `Cabut izin absensi karyawan pada ${labelText}.`,
+                                confirmText: 'Nonaktifkan',
+                                variant: 'danger'
+                            });
+                            if (!reason) return;
+                            const del = await apiFetch(`/api/v1/employees/${employmentId}/allowed-sites/${r.id}/deactivate`, {
+                                method: 'POST',
+                                idempotencyKey: crypto.randomUUID(),
+                                body: JSON.stringify({ reason })
+                            });
+                            if (del.ok) {
+                                showToast('Allowed site dinonaktifkan.', 'info');
+                                await loadEditAllowedScopes();
+                            } else {
+                                const err = await del.json().catch(() => ({}));
+                                showToast(err.message || 'Gagal menonaktifkan allowed site.', 'danger');
+                            }
+                        },
+                        'scope-chip-site'
+                    );
+
+                    renderScopeChips(
+                        editAllowedCompaniesChips,
+                        acResp.ok ? await acResp.json() : [],
+                        (r) => {
+                            const c = compMap.get(r.companyId);
+                            return c ? `${c.companyCode} — ${c.name}` : `Company #${r.companyId}`;
+                        },
+                        async (r, labelText) => {
+                            const reason = await promptReasonDialog({
+                                title: 'Nonaktifkan Allowed Company?',
+                                message: `Cabut akses multi-perusahaan untuk ${labelText}.`,
+                                confirmText: 'Nonaktifkan',
+                                variant: 'danger'
+                            });
+                            if (!reason) return;
+                            const del = await apiFetch(`/api/v1/employees/${employmentId}/allowed-companies/${r.id}/deactivate`, {
+                                method: 'POST',
+                                idempotencyKey: crypto.randomUUID(),
+                                body: JSON.stringify({ reason })
+                            });
+                            if (del.ok) {
+                                showToast('Allowed company dinonaktifkan.', 'info');
+                                await loadEditAllowedScopes();
+                            } else {
+                                const err = await del.json().catch(() => ({}));
+                                showToast(err.message || 'Gagal menonaktifkan allowed company.', 'danger');
+                            }
+                        },
+                        'scope-chip-company'
+                    );
+                }
+
+                let pickedAllowedSiteId = null;
+                const siteComboApi = createSearchableCombobox(editAllowedSiteComboEl, {
+                    options: sites.map((s) => ({
+                        value: s.id,
+                        name: s.name,
+                        code: s.siteCode,
+                        active: s.active !== false
+                    })),
+                    placeholder: '-- Pilih Site Absensi --',
+                    unitLabel: 'site',
+                    onSelect: (opt) => { pickedAllowedSiteId = opt ? Number(opt.value) : null; }
+                });
+                const addSiteBtn = frag.querySelector('[data-action="add-allowed-site"]');
+                addSiteBtn.addEventListener('click', async () => {
+                    if (!pickedAllowedSiteId) {
+                        setFieldError(editAllowedSiteComboEl, 'Pilih site terlebih dahulu.');
+                        siteComboApi.input.focus();
+                        return;
+                    }
+                    setButtonBusy(addSiteBtn, 'Menambah...');
+                    try {
+                        const addResp = await apiFetch(`/api/v1/employees/${employmentId}/allowed-sites`, {
+                            method: 'POST',
+                            idempotencyKey: crypto.randomUUID(),
+                            body: JSON.stringify({
+                                siteId: pickedAllowedSiteId,
+                                validFrom: todayIsoDate()
+                            })
+                        });
+                        if (addResp.ok) {
+                            pickedAllowedSiteId = null;
+                            siteComboApi.setValue(null);
+                            showToast('Allowed site ditambahkan.', 'success');
+                            await loadEditAllowedScopes();
+                        } else {
+                            const err = await addResp.json().catch(() => ({}));
+                            showToast(err.message || 'Gagal menambah allowed site.', 'danger');
+                        }
+                    } finally {
+                        clearButtonBusy(addSiteBtn);
+                    }
+                });
+
+                let pickedAllowedCompanyId = null;
+                const compComboApi = createSearchableCombobox(editAllowedCompanyComboEl, {
+                    options: companies.map((c) => ({
+                        value: c.id,
+                        name: c.name,
+                        code: c.companyCode,
+                        active: c.active !== false
+                    })),
+                    placeholder: '-- Pilih Perusahaan --',
+                    unitLabel: 'perusahaan',
+                    onSelect: (opt) => { pickedAllowedCompanyId = opt ? Number(opt.value) : null; }
+                });
+                const addCompBtn = frag.querySelector('[data-action="add-allowed-company"]');
+                addCompBtn.addEventListener('click', async () => {
+                    if (!pickedAllowedCompanyId) {
+                        setFieldError(editAllowedCompanyComboEl, 'Pilih perusahaan terlebih dahulu.');
+                        compComboApi.input.focus();
+                        return;
+                    }
+                    setButtonBusy(addCompBtn, 'Menambah...');
+                    try {
+                        const addResp = await apiFetch(`/api/v1/employees/${employmentId}/allowed-companies`, {
+                            method: 'POST',
+                            idempotencyKey: crypto.randomUUID(),
+                            body: JSON.stringify({
+                                companyId: pickedAllowedCompanyId,
+                                validFrom: todayIsoDate()
+                            })
+                        });
+                        if (addResp.ok) {
+                            pickedAllowedCompanyId = null;
+                            compComboApi.setValue(null);
+                            showToast('Allowed company ditambahkan.', 'success');
+                            await loadEditAllowedScopes();
+                        } else {
+                            const err = await addResp.json().catch(() => ({}));
+                            showToast(err.message || 'Gagal menambah allowed company.', 'danger');
+                        }
+                    } finally {
+                        clearButtonBusy(addCompBtn);
+                    }
+                });
+
+                await loadEditAllowedScopes();
+
                 return {
-                    title: 'Edit Penempatan Karyawan',
+                    title: 'Edit Karyawan',
                     subtitle: currentDetail.employeeCode,
                     formEl,
                     validate: ({ setError }) => {
@@ -644,8 +668,11 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
         });
     }
 
-    containerEl.querySelector('[data-action="toggle-filter"]').addEventListener('click', () => {
-        filterForm.hidden = !filterForm.hidden;
+    filterToggleBtn?.addEventListener('click', () => {
+        const isOpen = filterForm.hidden;
+        filterForm.hidden = !isOpen;
+        filterToggleBtn.setAttribute('aria-expanded', String(isOpen));
+        filterToggleBtn.classList.toggle('is-open', isOpen);
     });
 
     filterForm.addEventListener('submit', (e) => {
@@ -740,7 +767,7 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
                     });
 
                     return {
-                        title: 'Tambah Karyawan Baru',
+                        title: 'Tambah Karyawan',
                         formEl,
                         canDelete: false,
                         validate: ({ setError }) => {

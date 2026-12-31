@@ -7,6 +7,7 @@
  */
 
 import { apiFetch, confirmAction, createSearchableCombobox, showToast } from './ui.js';
+import { getInitials } from './format.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -113,6 +114,10 @@ const MENU_GROUPS = [
                 roles: ['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER', 'AUDITOR']
             },
             {
+                id: 'jobPosition', label: 'Jabatan', module: 'master-policy', icon: 'briefcase',
+                roles: ['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER', 'AUDITOR']
+            },
+            {
                 id: 'masterPolicy', label: 'Kalender, Pay Group & Kebijakan', module: 'master-policy', icon: 'sliders',
                 roles: ['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER', 'AUDITOR']
             },
@@ -147,6 +152,7 @@ const ICON_PATHS = {
     'building': ['M3 21h18', 'M5 21V7l8-4v18', 'M19 21V11l-6-4', 'M9 9v.01', 'M9 12v.01', 'M9 15v.01', 'M9 18v.01'],
     'map-pin': ['M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z', 'M12 7a3 3 0 1 0 0 .01'],
     'git-branch': ['M6 3v12', 'M18 9a3 3 0 1 0 0 .01', 'M6 15a3 3 0 1 0 0 .01', 'M18 9a9 9 0 0 1-9 9'],
+    'briefcase': ['M2 7h20v14H2z', 'M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16'],
     'key': ['M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'],
     'sliders': ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M1 14h6', 'M9 8h6', 'M17 16h6'],
     'mail': ['M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z', 'M22 6l-10 7L2 6'],
@@ -573,31 +579,19 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-function createDefaultUserIcon() {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '17');
-    svg.setAttribute('height', '17');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2');
-    const circle = document.createElementNS(SVG_NS, 'circle');
-    circle.setAttribute('cx', '12');
-    circle.setAttribute('cy', '7');
-    circle.setAttribute('r', '4');
-    svg.append(path, circle);
-    return svg;
-}
-
+/**
+ * Merender avatar user pada navbar pojok kanan agar konsisten dengan avatar di halaman Profil Saya:
+ * menampilkan foto profil dari RustFS bila tersedia, atau inisial nama lengkap sebagai fallback.
+ *
+ * @param {boolean} hasPhoto True jika user memiliki foto profil aktif.
+ * @param {string} fullName Nama lengkap user untuk atribut alt dan fallback inisial.
+ * @param {string|number} [cacheBust=''] Parameter cache-busting agar foto terbaru langsung tampil.
+ */
 function renderHeaderAvatar(hasPhoto, fullName, cacheBust = '') {
     if (!userAvatarEl) {
         return;
     }
+    const initials = getInitials(fullName);
     userAvatarEl.replaceChildren();
     if (hasPhoto) {
         userAvatarEl.classList.add('has-photo');
@@ -607,12 +601,12 @@ function renderHeaderAvatar(hasPhoto, fullName, cacheBust = '') {
         img.src = cacheBust ? `/api/v1/profile/photo?t=${cacheBust}` : '/api/v1/profile/photo';
         img.addEventListener('error', () => {
             userAvatarEl.classList.remove('has-photo');
-            userAvatarEl.replaceChildren(createDefaultUserIcon());
+            userAvatarEl.textContent = initials;
         }, { once: true });
         userAvatarEl.appendChild(img);
     } else {
         userAvatarEl.classList.remove('has-photo');
-        userAvatarEl.appendChild(createDefaultUserIcon());
+        userAvatarEl.textContent = initials;
     }
 }
 
@@ -621,7 +615,7 @@ function renderHeaderIdentity(ctx) {
     if (userNameEl) {
         userNameEl.textContent = displayName;
     }
-    renderHeaderAvatar(Boolean(ctx.user?.hasProfilePhoto), displayName);
+    renderHeaderAvatar(Boolean(ctx.user?.hasProfilePhoto), displayName, Date.now());
     if (appTitleEl) {
         appTitleEl.textContent = ctx.appTitle || 'HRIS Back-Office';
     }

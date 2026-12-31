@@ -51,11 +51,23 @@ Seluruh komponen wajib menggunakan CSS Custom Properties terpusat yang terikat k
      - **Sel Data Utama**: kode entitas monospasi (`.cell-code` di baris atas) + **nama utama sebagai tautan** (`.grid-view-link`, tanpa garis bawah kecuali saat hover) + deskripsi ringkas (`.cell-desc`) bila diperlukan.
      - **Responsivitas Mobile (`< 768px`)**: sembunyikan kolom sekunder menggunakan `d-none d-md-table-cell` agar tabel bebas *horizontal overflow* di mode portrait.
      - **Perataan**: integer/count & status badge tunggal rata tengah (`.cell-center`); desimal/uang rata kanan (`.cell-right`, `tabular-nums`) **tanpa simbol mata uang** di dalam sel (informasi mata uang cukup di header kolom, mis. `Nominal (IDR)`).
-2. **Tanpa Kolom Tombol Aksi**:
+2. **Tanpa Kolom Tombol Aksi (Klik Sepanjang Baris)**:
    - Dilarang menaruh kolom aksi (`Edit`/`Hapus`/`Cabut`) di dalam baris tabel grid.
-   - Klik pada tautan nama/data utama langsung membuka **Dialog View** (*read-only*).
-3. **State Tabel Ramah (`renderGridState` & `renderList` di `template.js`)**:
+   - Klik di **sepanjang baris (`<tr class="grid-row-clickable">`, `cursor: pointer`)** maupun pada tautan nama/data utama (`.grid-view-link` untuk fokus keyboard) langsung membuka **Dialog View** (*read-only*).
+3. **Toolbar Aksi & Filter Wajib (dengan Ikon Bootstrap Icons Lokal)**:
+   - **Tombol Tambah (`Tambah <Entitas>`)**: gunakan gaya tombol primer (`.btn-primary`) yang dilengkapi ikon Bootstrap Icons lokal (mis. `bi-plus-lg`) di kiri label agar langsung dikenali sebagai aksi utama.
+   - **Tombol Filter**: desain menarik dan jelas statusnya dengan ikon Bootstrap Icons lokal (mis. `bi-funnel` / `bi-sliders`), indikator visual saat panel terbuka atau ada filter aktif, serta **badge jumlah filter aktif** yang kontras.
+   - Setiap layar Grid List **wajib** menyediakan panel filter (`.filter-panel`) yang **disesuaikan dengan karakteristik datanya** (mis. pencarian teks kode/nama, status aktif/workflow, rentang tanggal/periode, atau relasi master seperti `Company`/`Site`/`Unit`/`Employee` menggunakan *searchable combobox* bila bervolume besar).
+   - Panel filter default dalam keadaan terlipat, disertai tombol **Terapkan** dan **Reset Filter**.
+4. **State Tabel Ramah (`renderGridState` & `renderList` di `template.js`)**:
    - Saat memuat data, hasil filter kosong, atau gagal panggil API, gunakan `renderGridState(tbody, ...)` untuk menampilkan pesan yang jelas beserta tombol pemulihan (**Reset Filter** atau **Coba Lagi**).
+5. **Paging Wajib & Tinggi Tabel Mengisi Main Area**:
+   - Setiap layar Grid List **wajib** menyediakan panel paging yang diletakkan di bawah grid sebagai **footer tabel** dan **menyatu** di dalam kontainer tabel (`.table-wrap`).
+   - **Tinggi Tabel**: kontainer tabel wajib di-*expand* hingga mengisi tinggi sisa *main area* (badan tabel dapat di-*scroll* secara vertikal, sementara footer paging tetap menempel di bagian bawah tabel).
+   - **Tata Letak Panel Paging**:
+     - **Kiri**: informasi rentang & total data dengan format **`1 - 10 dari 2000 data`** (`tabular-nums`).
+     - **Kanan**: pemilih **jumlah baris per halaman** diikuti kontrol navigasi **`[Prev] 1, 2, 3, 4 [Next]`**.
+     - **Mobile (`< 768px`)**: deret nomor halaman (`1, 2, 3, 4`) **tidak perlu ditampilkan** — cukup tampilkan ringkasan data, pemilih jumlah baris per halaman, serta tombol **`[Prev]`** dan **`[Next]`**.
 
 ---
 
@@ -72,15 +84,23 @@ Seluruh komponen wajib menggunakan CSS Custom Properties terpusat yang terikat k
                                                    (klik Simpan / Ctrl+S)──▶ [Grid List (refreshed)]
 ```
 
-### A. Dialog View (Read-Only)
+### A. Dialog View (Wajib *Read-Only*)
+- **Dilarang ada editing data di Dialog View**:
+  - Tidak boleh menempatkan input form, combobox tambah item, tombol tambah/hapus/nonaktifkan sub-item (termasuk tombol `×` pada chip), atau kontrol mutasi data lainnya di dalam badan Dialog View.
+  - Data relasi atau cakupan tambahan (mis. *Allowed Sites*, *Allowed Companies*, daftar anggota, dsb.) pada Dialog View hanya ditampilkan dalam mode baca (*read-only*).
 - **Header**: Judul detail + subjudul kode monospasi (opsional), tombol **Maximize/Restore** (desktop), dan tombol **`×`** (tutup ke grid).
-- **Body**: Informasi ringkas multi-kolom (`.detail-grid` → `.detail-item`), chip relasi netral (`.scope-chip`), dan tabel anak/snapshot yang relevan.
+- **Body**: Informasi ringkas multi-kolom (`.detail-grid` → `.detail-item`), chip relasi netral (`.scope-chip`) tanpa kontrol hapus, dan tabel anak/snapshot yang relevan.
 - **Footer (bawah tengah — `.modal-footer-center`)**:
-  - Tombol **Edit** (hanya muncul bila `canUpdate !== false` untuk role user).
-  - Tombol aksi workflow sesuai status & wewenang (`Approve` [`.btn-success`], `Minta Revisi` [`.btn-warning-outline`], `Reject` [`.btn-danger-outline`], `Lock Payroll`, `Publish Slip`, dll.). Aksi `Minta Revisi`, `Reject`, `Reopen`, dan penonaktifan wajib meminta alasan audit melalui `promptReasonDialog(...)`.
+  - Tombol pemicu masuk ke Dialog Edit wajib menggunakan label standar **`Edit`** (jangan menggunakan variasi spesifik seperti *Edit Penempatan*, *Edit Detail*, atau *Ubah Data*; hanya muncul bila `canUpdate !== false` untuk role user).
+  - Tombol aksi workflow resmi sesuai status & wewenang (`Approve` [`.btn-success`], `Minta Revisi` [`.btn-warning-outline`], `Reject` [`.btn-danger-outline`], `Invite User`, `Lock Payroll`, `Publish Slip`, dll.). Aksi `Minta Revisi`, `Reject`, `Reopen`, dan penonaktifan wajib meminta alasan audit melalui `promptReasonDialog(...)`.
+- **Pengecualian Aksi di Dialog View**:
+  - Aksi baca ter-audit tetap diperbolehkan selama bukan merupakan form/kontrol editing data (mis. **`Unmask`** untuk membuka masking NIK/PII).
 
 ### B. Dialog Edit / Create
-- **Header**: Judul (`Edit ...` / `Tambah ...`), tombol **Maximize/Restore**, dan tombol **`×`**.
+- **Seluruh Editing Data Wajib di Dialog Edit**:
+  - Semua perubahan data — baik atribut utama maupun relasi/cakupan tambahan — **wajib** dilakukan di dalam **Dialog Edit**.
+  - Transisi dari Dialog View ke Dialog Edit menggunakan siklus `openCrudFlow` (satu *backdrop* persisten tanpa kedipan).
+- **Header**: Judul menggunakan pola **`Edit <Entitas>`** (mis. `Edit Karyawan`) atau **`Tambah <Entitas>`**, tombol **Maximize/Restore**, dan tombol **`×`**.
 - **Body**: Form terstruktur menggunakan grid 2 kolom responsif (`.form-grid`, otomatis 1 kolom pada `< 640px`, gunakan `.form-field-full` untuk field lebar penuh) serta `createSearchableCombobox(...)` bergaya *Select Trigger + Floating Search Popover* (input grup pencarian berikon kaca pembesar, baris meta jumlah data + checkbox **Hanya Aktif**, serta daftar opsi dengan Nama di kiri dan pill kode/`#ID` monospasi di kanan) untuk master bervolume besar.
 - **Validasi Inline (`validateFormInline`)**:
   - Validasi wajib ditampilkan inline di bawah field (`.is-invalid` + `<p class="field-error" role="alert">`) termasuk pemetaan `field_errors[]` dari `ApiErrorResponse` backend, dan fokus otomatis diarahkan ke **field error pertama**.

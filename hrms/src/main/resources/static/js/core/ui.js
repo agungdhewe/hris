@@ -125,7 +125,7 @@ export function setButtonBusy(button, busyText = 'Memproses...', relatedButtons 
     }
     if (button.dataset.isBusyActive !== 'true') {
         button.dataset.isBusyActive = 'true';
-        button.dataset.originalText = button.textContent || '';
+        button._originalNodes = Array.from(button.childNodes);
         activeBusyCount += 1;
     }
     button.disabled = true;
@@ -158,9 +158,9 @@ export function clearButtonBusy(button) {
     }
     button.disabled = false;
     button.removeAttribute('aria-busy');
-    if (button.dataset.originalText !== undefined) {
-        button.textContent = button.dataset.originalText;
-        delete button.dataset.originalText;
+    if (Array.isArray(button._originalNodes)) {
+        button.replaceChildren(...button._originalNodes);
+        delete button._originalNodes;
     }
     if (Array.isArray(button._lockedPeers)) {
         for (const peer of button._lockedPeers) {
@@ -1085,6 +1085,7 @@ export function renderPagination(containerEl, {
     page = 0,
     size = 20,
     itemCount = 0,
+    totalItems = null,
     onPageChange,
     onSizeChange
 } = {}) {
@@ -1094,17 +1095,25 @@ export function renderPagination(containerEl, {
     containerEl.replaceChildren();
     containerEl.className = 'pagination-bar';
 
+    const hasTotal = typeof totalItems === 'number' && Number.isFinite(totalItems);
+    const total = hasTotal ? Math.max(0, totalItems) : null;
+    const totalPages = hasTotal ? Math.max(1, Math.ceil(total / size)) : null;
+
     const start = itemCount === 0 ? 0 : page * size + 1;
-    const end = page * size + itemCount;
+    const end = itemCount === 0 ? 0 : page * size + itemCount;
 
     const info = document.createElement('div');
     const fullLabel = document.createElement('span');
     fullLabel.className = 'pagination-label-full';
-    fullLabel.textContent = `Menampilkan ${start}–${end} (Halaman ${page + 1})`;
+    fullLabel.textContent = hasTotal
+        ? `${start} - ${end} dari ${total} data`
+        : `Menampilkan ${start}–${end} (Halaman ${page + 1})`;
 
     const compactLabel = document.createElement('span');
     compactLabel.className = 'pagination-label-compact';
-    compactLabel.textContent = `${start}–${end} · Hal ${page + 1}`;
+    compactLabel.textContent = hasTotal
+        ? `${start} - ${end} dari ${total} data`
+        : `${start}–${end} · Hal ${page + 1}`;
 
     info.append(fullLabel, compactLabel);
 
@@ -1114,7 +1123,7 @@ export function renderPagination(containerEl, {
     const sizeSelect = document.createElement('select');
     sizeSelect.className = 'pagination-select';
     sizeSelect.setAttribute('aria-label', 'Jumlah baris per halaman');
-    for (const s of [10, 20, 50]) {
+    for (const s of [10, 20, 50, 100]) {
         const opt = new Option(`${s}/hal`, String(s), false, s === size);
         sizeSelect.appendChild(opt);
     }
@@ -1128,7 +1137,7 @@ export function renderPagination(containerEl, {
     prevBtn.type = 'button';
     prevBtn.className = 'btn btn-outline btn-sm';
     prevBtn.setAttribute('aria-label', 'Halaman sebelumnya');
-    prevBtn.textContent = '<';
+    prevBtn.textContent = 'Prev';
     prevBtn.disabled = page <= 0;
     prevBtn.addEventListener('click', () => {
         if (typeof onPageChange === 'function' && page > 0) {
@@ -1136,19 +1145,72 @@ export function renderPagination(containerEl, {
         }
     });
 
+    const pagesWrap = document.createElement('div');
+    pagesWrap.className = 'pagination-pages';
+    if (hasTotal) {
+        const pageNumbers = [];
+        if (totalPages <= 5) {
+            for (let i = 0; i < totalPages; i++) {
+                pageNumbers.push(i);
+            }
+        } else {
+            pageNumbers.push(0);
+            const winStart = Math.max(1, page - 1);
+            const winEnd = Math.min(totalPages - 2, page + 1);
+            if (winStart > 1) {
+                pageNumbers.push('...');
+            }
+            for (let i = winStart; i <= winEnd; i++) {
+                pageNumbers.push(i);
+            }
+            if (winEnd < totalPages - 2) {
+                pageNumbers.push('...');
+            }
+            pageNumbers.push(totalPages - 1);
+        }
+        for (const p of pageNumbers) {
+            if (p === '...') {
+                const dots = document.createElement('span');
+                dots.className = 'pagination-ellipsis';
+                dots.textContent = '…';
+                pagesWrap.appendChild(dots);
+            } else {
+                const pBtn = document.createElement('button');
+                pBtn.type = 'button';
+                pBtn.className = `btn btn-outline btn-sm pagination-page-btn${p === page ? ' is-active' : ''}`;
+                pBtn.textContent = String(p + 1);
+                pBtn.setAttribute('aria-label', `Halaman ${p + 1}`);
+                if (p === page) {
+                    pBtn.setAttribute('aria-current', 'page');
+                }
+                pBtn.addEventListener('click', () => {
+                    if (typeof onPageChange === 'function' && p !== page) {
+                        onPageChange(p);
+                    }
+                });
+                pagesWrap.appendChild(pBtn);
+            }
+        }
+    }
+
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
     nextBtn.className = 'btn btn-outline btn-sm';
     nextBtn.setAttribute('aria-label', 'Halaman berikutnya');
-    nextBtn.textContent = '>';
-    nextBtn.disabled = itemCount < size;
+    nextBtn.textContent = 'Next';
+    nextBtn.disabled = hasTotal ? (page + 1 >= totalPages) : (itemCount < size);
     nextBtn.addEventListener('click', () => {
-        if (typeof onPageChange === 'function' && itemCount >= size) {
+        const canNext = hasTotal ? (page + 1 < totalPages) : (itemCount >= size);
+        if (typeof onPageChange === 'function' && canNext) {
             onPageChange(page + 1);
         }
     });
 
-    controls.append(sizeSelect, prevBtn, nextBtn);
+    if (hasTotal) {
+        controls.append(sizeSelect, prevBtn, pagesWrap, nextBtn);
+    } else {
+        controls.append(sizeSelect, prevBtn, nextBtn);
+    }
     containerEl.append(info, controls);
 }
 

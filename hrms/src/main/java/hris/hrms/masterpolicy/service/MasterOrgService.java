@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -475,6 +476,53 @@ public class MasterOrgService {
         });
     }
 
+    public OrgUnitRow updateOrgUnit(
+            HrisSessionPrincipal actor,
+            long orgUnitId,
+            UpdateOrgUnitRequest req,
+            UUID idempotencyKey,
+            String ip,
+            String ua
+    ) {
+        requireMenu(actor, "orgUnit", MenuAction.UPDATE, () -> requireSystemOrHrAdmin(actor));
+        if (req.parentUnitId() != null && req.parentUnitId() == orgUnitId) {
+            throw new IllegalArgumentException("Induk unit tidak boleh merujuk ke dirinya sendiri.");
+        }
+        return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            IdempotencyService.IdempotencyResult res = idempotencyService.execute(
+                    idempotencyKey,
+                    "PUT /api/v1/master/org-units/" + orgUnitId,
+                    req.name().trim() + "|" + req.parentUnitId() + "|" + req.version(),
+                    IdempotencyScope.MASTER_MUTATION,
+                    () -> {
+                        OrgUnitRow before = repository.findOrgUnitById(actor.tenantId(), orgUnitId)
+                                .orElseThrow(() -> new NoSuchElementException("Unit organisasi tidak ditemukan."));
+                        if (req.parentUnitId() != null) {
+                            OrgUnitRow parent = repository.findOrgUnitById(actor.tenantId(), req.parentUnitId())
+                                    .orElseThrow(() -> new NoSuchElementException("Induk unit tidak ditemukan."));
+                            if (parent.companyId() != before.companyId()) {
+                                throw new IllegalArgumentException("Induk unit harus berada pada perusahaan yang sama.");
+                            }
+                        }
+                        int updated = repository.updateOrgUnit(
+                                actor.tenantId(), orgUnitId, req.parentUnitId(), req.name().trim(),
+                                req.version(), actor.userId(), Instant.now(clock)
+                        );
+                        if (updated == 0) {
+                            throw new IllegalStateException("Versi data unit organisasi sudah berubah. Muat ulang dan coba lagi.");
+                        }
+                        OrgUnitRow after = repository.findOrgUnitById(actor.tenantId(), orgUnitId).orElseThrow();
+                        recordAudit(actor, after.companyId(), "UPDATE", "org_unit", String.valueOf(orgUnitId),
+                                Map.of("name", before.name(), "parentUnitId", String.valueOf(before.parentUnitId())),
+                                Map.of("name", after.name(), "parentUnitId", String.valueOf(after.parentUnitId())),
+                                null, ip, ua);
+                        return new IdempotencyService.IdempotencyResult(200, objectMapper.writeValueAsString(after), false);
+                    }
+            );
+            return objectMapper.readValue(res.responseBodyJson(), OrgUnitRow.class);
+        });
+    }
+
     public void deactivateOrgUnit(
             HrisSessionPrincipal actor,
             long orgUnitId,
@@ -533,7 +581,7 @@ public class MasterOrgService {
     }
 
     public List<JobPositionRow> listJobPositions(HrisSessionPrincipal actor, Long companyId, int page, int size) {
-        requireReadAccess(actor);
+        requireMenu(actor, "jobPosition", MenuAction.READ, () -> requireReadAccess(actor));
         int safeSize = Math.min(Math.max(size, 1), 100);
         return tenantRlsService.executeInTenantTransaction(
                 actor.tenantId(),
@@ -542,7 +590,7 @@ public class MasterOrgService {
     }
 
     public JobPositionRow createJobPosition(HrisSessionPrincipal actor, CreateJobPositionRequest req, UUID idempotencyKey, String ip, String ua) {
-        requireSystemOrHrAdmin(actor);
+        requireMenu(actor, "jobPosition", MenuAction.CREATE, () -> requireSystemOrHrAdmin(actor));
         String code = req.positionCode().trim().toUpperCase(Locale.ROOT);
         return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
             IdempotencyService.IdempotencyResult res = idempotencyService.execute(
@@ -561,6 +609,72 @@ public class MasterOrgService {
                     }
             );
             return objectMapper.readValue(res.responseBodyJson(), JobPositionRow.class);
+        });
+    }
+
+    public JobPositionRow updateJobPosition(
+            HrisSessionPrincipal actor,
+            long positionId,
+            UpdateJobPositionRequest req,
+            UUID idempotencyKey,
+            String ip,
+            String ua
+    ) {
+        requireMenu(actor, "jobPosition", MenuAction.UPDATE, () -> requireSystemOrHrAdmin(actor));
+        return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            IdempotencyService.IdempotencyResult res = idempotencyService.execute(
+                    idempotencyKey,
+                    "PUT /api/v1/master/job-positions/" + positionId,
+                    req.name().trim() + "|" + req.gradeCode() + "|" + req.version(),
+                    IdempotencyScope.MASTER_MUTATION,
+                    () -> {
+                        JobPositionRow before = repository.findJobPositionById(actor.tenantId(), positionId)
+                                .orElseThrow(() -> new NoSuchElementException("Jabatan tidak ditemukan."));
+                        String grade = (req.gradeCode() == null || req.gradeCode().isBlank()) ? null : req.gradeCode().trim();
+                        int updated = repository.updateJobPosition(
+                                actor.tenantId(), positionId, req.name().trim(), grade,
+                                req.version(), actor.userId(), Instant.now(clock)
+                        );
+                        if (updated == 0) {
+                            throw new IllegalStateException("Versi data jabatan sudah berubah. Muat ulang dan coba lagi.");
+                        }
+                        JobPositionRow after = repository.findJobPositionById(actor.tenantId(), positionId).orElseThrow();
+                        recordAudit(actor, after.companyId(), "UPDATE", "job_position", String.valueOf(positionId),
+                                Map.of("name", before.name(), "gradeCode", String.valueOf(before.gradeCode())),
+                                Map.of("name", after.name(), "gradeCode", String.valueOf(after.gradeCode())),
+                                null, ip, ua);
+                        return new IdempotencyService.IdempotencyResult(200, objectMapper.writeValueAsString(after), false);
+                    }
+            );
+            return objectMapper.readValue(res.responseBodyJson(), JobPositionRow.class);
+        });
+    }
+
+    public void deactivateJobPosition(
+            HrisSessionPrincipal actor,
+            long positionId,
+            DeactivateRequest req,
+            UUID idempotencyKey,
+            String ip,
+            String ua
+    ) {
+        requireMenu(actor, "jobPosition", MenuAction.DELETE, () -> requireSystemOrHrAdmin(actor));
+        tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            idempotencyService.execute(
+                    idempotencyKey,
+                    "POST /api/v1/master/job-positions/" + positionId + "/deactivate",
+                    req.reason().trim(),
+                    IdempotencyScope.MASTER_MUTATION,
+                    () -> {
+                        JobPositionRow before = repository.findJobPositionById(actor.tenantId(), positionId)
+                                .orElseThrow(() -> new NoSuchElementException("Jabatan tidak ditemukan."));
+                        repository.deactivateJobPosition(actor.tenantId(), positionId, actor.userId(), Instant.now(clock));
+                        recordAudit(actor, before.companyId(), "NON_AKTIF", "job_position", String.valueOf(positionId),
+                                Map.of("active", before.active()), Map.of("active", false), req.reason().trim(), ip, ua);
+                        return new IdempotencyService.IdempotencyResult(204, "{}", false);
+                    }
+            );
+            return null;
         });
     }
 

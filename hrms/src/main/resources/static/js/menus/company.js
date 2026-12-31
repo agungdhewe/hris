@@ -82,6 +82,76 @@ export async function mountCompany(containerEl, tplDoc, uiContext) {
     }
 
     const tbody = containerEl.querySelector('[data-slot="rows"]');
+    const filterToggleBtn = containerEl.querySelector('[data-action="toggle-filter"]');
+    const filterCountBadge = containerEl.querySelector('[data-slot="filter-count"]');
+    const filterPanel = containerEl.querySelector('[data-slot="filter-panel"]');
+    const resetFilterBtn = containerEl.querySelector('[data-action="reset-filter"]');
+
+    let allCompanies = [];
+    const filters = { query: '', companyType: '', status: '' };
+
+    function updateFilterBadge() {
+        const count = [filters.query, filters.companyType, filters.status].filter(Boolean).length;
+        if (filterCountBadge) {
+            filterCountBadge.textContent = String(count);
+            filterCountBadge.hidden = count === 0;
+        }
+        filterToggleBtn?.classList.toggle('has-active', count > 0);
+    }
+
+    function resetFilters() {
+        filters.query = '';
+        filters.companyType = '';
+        filters.status = '';
+        filterPanel?.reset();
+        updateFilterBadge();
+        renderCompanies();
+    }
+
+    function renderCompanies() {
+        const q = filters.query.toLowerCase();
+        const filtered = allCompanies.filter((c) => {
+            if (q && !`${c.companyCode || ''} ${c.name || ''}`.toLowerCase().includes(q)) {
+                return false;
+            }
+            if (filters.companyType && c.companyType !== filters.companyType) {
+                return false;
+            }
+            if (filters.status === 'ACTIVE' && !c.active) {
+                return false;
+            }
+            if (filters.status === 'INACTIVE' && c.active) {
+                return false;
+            }
+            return true;
+        });
+
+        const hasActiveFilter = Boolean(filters.query || filters.companyType || filters.status);
+        if (filtered.length === 0 && hasActiveFilter) {
+            renderGridState(tbody, {
+                title: 'Tidak ada perusahaan yang cocok dengan filter',
+                description: 'Ubah kriteria pencarian atau reset filter untuk melihat semua perusahaan.',
+                actionLabel: 'Reset Filter',
+                onAction: resetFilters
+            });
+            return;
+        }
+
+        renderList(tbody, rowTpl, filtered, (c) => ({
+            ...c,
+            statusLabel: c.active ? 'AKTIF' : 'NON_AKTIF'
+        }));
+
+        if (filtered.length > 0) {
+            tbody.querySelectorAll('tr').forEach((tr, idx) => {
+                const item = filtered[idx];
+                tr.querySelector('[data-action="view"]').addEventListener('click', (e) => {
+                    e.preventDefault();
+                    openCompanyCrud(item.id, 'view');
+                });
+            });
+        }
+    }
 
     async function loadCompanies() {
         renderGridState(tbody, { title: 'Memuat daftar perusahaan...' });
@@ -96,21 +166,8 @@ export async function mountCompany(containerEl, tplDoc, uiContext) {
             showToast('Gagal memuat daftar perusahaan.', 'danger');
             return;
         }
-        const items = await resp.json();
-        renderList(tbody, rowTpl, items, (c) => ({
-            ...c,
-            statusLabel: c.active ? 'AKTIF' : 'NON_AKTIF'
-        }));
-
-        if (items.length > 0) {
-            tbody.querySelectorAll('tr').forEach((tr, idx) => {
-                const item = items[idx];
-                tr.querySelector('[data-action="view"]').addEventListener('click', (e) => {
-                    e.preventDefault();
-                    openCompanyCrud(item.id, 'view');
-                });
-            });
-        }
+        allCompanies = await resp.json();
+        renderCompanies();
     }
 
     async function openCompanyCrud(companyId, initialMode = 'view') {
@@ -223,6 +280,30 @@ export async function mountCompany(containerEl, tplDoc, uiContext) {
                 };
             }
         });
+    }
+
+    if (filterToggleBtn && filterPanel) {
+        filterToggleBtn.addEventListener('click', () => {
+            const isOpen = filterPanel.hidden;
+            filterPanel.hidden = !isOpen;
+            filterToggleBtn.setAttribute('aria-expanded', String(isOpen));
+            filterToggleBtn.classList.toggle('is-open', isOpen);
+        });
+    }
+
+    if (filterPanel) {
+        filterPanel.addEventListener('submit', (e) => {
+            e.preventDefault();
+            filters.query = filterPanel.elements.query.value.trim();
+            filters.companyType = filterPanel.elements.companyType.value;
+            filters.status = filterPanel.elements.status.value;
+            updateFilterBadge();
+            renderCompanies();
+        });
+    }
+
+    if (resetFilterBtn) {
+        resetFilterBtn.addEventListener('click', resetFilters);
     }
 
     if (newBtn) {

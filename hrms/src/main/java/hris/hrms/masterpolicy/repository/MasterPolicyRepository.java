@@ -390,6 +390,13 @@ public class MasterPolicyRepository {
         ).stream().findFirst();
     }
 
+    public int updateOrgUnit(long tenantId, long id, Long parentUnitId, String name, int expectedVersion, long actorId, Instant now) {
+        return jdbcTemplate.update(
+                "UPDATE hrms.org_unit SET parent_unit_id = ?, name = ?, updated_at = ?, updated_by = ?, version = version + 1 WHERE tenant_id = ? AND id = ? AND version = ?",
+                parentUnitId, name, Timestamp.from(now), actorId, tenantId, id, expectedVersion
+        );
+    }
+
     public int deactivateOrgUnit(long tenantId, long id, long actorId, Instant now) {
         return jdbcTemplate.update(
                 "UPDATE hrms.org_unit SET is_active = false, updated_at = ?, updated_by = ?, version = version + 1 WHERE tenant_id = ? AND id = ? AND is_active = true",
@@ -421,6 +428,28 @@ public class MasterPolicyRepository {
                 "SELECT id, tenant_id, company_id, position_code, name, grade_code, is_active, version FROM hrms.job_position WHERE tenant_id = ? ORDER BY id LIMIT ? OFFSET ?",
                 (rs, rowNum) -> new JobPositionRow(rs.getLong("id"), rs.getLong("tenant_id"), rs.getLong("company_id"), rs.getString("position_code"), rs.getString("name"), rs.getString("grade_code"), rs.getBoolean("is_active"), rs.getInt("version")),
                 tenantId, limit, offset
+        );
+    }
+
+    public Optional<JobPositionRow> findJobPositionById(long tenantId, long id) {
+        return jdbcTemplate.query(
+                "SELECT id, tenant_id, company_id, position_code, name, grade_code, is_active, version FROM hrms.job_position WHERE tenant_id = ? AND id = ?",
+                (rs, rowNum) -> new JobPositionRow(rs.getLong("id"), rs.getLong("tenant_id"), rs.getLong("company_id"), rs.getString("position_code"), rs.getString("name"), rs.getString("grade_code"), rs.getBoolean("is_active"), rs.getInt("version")),
+                tenantId, id
+        ).stream().findFirst();
+    }
+
+    public int updateJobPosition(long tenantId, long id, String name, String gradeCode, int expectedVersion, long actorId, Instant now) {
+        return jdbcTemplate.update(
+                "UPDATE hrms.job_position SET name = ?, grade_code = ?, updated_at = ?, updated_by = ?, version = version + 1 WHERE tenant_id = ? AND id = ? AND version = ?",
+                name, gradeCode, Timestamp.from(now), actorId, tenantId, id, expectedVersion
+        );
+    }
+
+    public int deactivateJobPosition(long tenantId, long id, long actorId, Instant now) {
+        return jdbcTemplate.update(
+                "UPDATE hrms.job_position SET is_active = false, updated_at = ?, updated_by = ?, version = version + 1 WHERE tenant_id = ? AND id = ? AND is_active = true",
+                Timestamp.from(now), actorId, tenantId, id
         );
     }
 

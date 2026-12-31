@@ -2,58 +2,137 @@
     <section class="menu-section">
         <div class="menu-header">
             <div>
-                <h1>Struktur Organisasi &amp; Jabatan</h1>
-                <p class="menu-subtitle">Hierarki unit organisasi (parent → child) &amp; master jabatan per perusahaan</p>
+                <h1>Struktur Organisasi</h1>
+                <p class="menu-subtitle">Hierarki unit organisasi (parent → child) per perusahaan</p>
             </div>
             <div class="menu-actions">
-                <button type="button" class="btn btn-outline" data-action="new-position">Tambah Jabatan</button>
-                <button type="button" class="btn btn-primary" data-action="new-unit">Tambah Unit</button>
+                <button type="button" class="btn btn-outline btn-filter" data-action="toggle-filter" aria-expanded="false">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>Filter</span>
+                    <span class="badge badge-neutral filter-count-badge" data-slot="filter-count" hidden>0</span>
+                </button>
+                <button type="button" class="btn btn-primary" data-action="new-unit">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Tambah Unit</span>
+                </button>
             </div>
         </div>
 
-        <div class="card" data-slot="company-filter-card" hidden>
-            <div class="form-field">
-                <label>Perusahaan (1 Struktur = 1 Perusahaan)</label>
-                <div data-slot="company-filter-combo"></div>
+        <form data-slot="filter-panel" class="filter-panel" hidden novalidate>
+            <div class="filter-grid">
+                <div class="form-field">
+                    <label for="unit-filter-q">Cari Kode / Nama Unit</label>
+                    <input id="unit-filter-q" name="query" type="text" placeholder="Ketik kode atau nama unit...">
+                </div>
+                <div class="form-field">
+                    <label for="unit-filter-level">Tingkat Hierarki</label>
+                    <select id="unit-filter-level" name="level">
+                        <option value="">Semua Tingkat</option>
+                        <option value="ROOT">Unit Induk (Root)</option>
+                        <option value="CHILD">Sub-Unit</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="unit-filter-status">Status</label>
+                    <select id="unit-filter-status" name="status">
+                        <option value="">Semua Status</option>
+                        <option value="ACTIVE">AKTIF</option>
+                        <option value="INACTIVE">NON_AKTIF</option>
+                    </select>
+                </div>
             </div>
-        </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm">Terapkan</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="reset-filter">Reset Filter</button>
+            </div>
+        </form>
 
-        <article class="card stack-form">
-            <h2>Hierarki Unit Organisasi</h2>
-            <div class="org-tree-box" data-slot="org-tree"></div>
-        </article>
-
-        <h2 class="section-heading">Daftar Jabatan (Job Position)</h2>
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th>Jabatan</th>
-                    <th class="cell-center">Grade</th>
+                    <th>Unit Organisasi</th>
+                    <th class="d-none d-md-table-cell">Induk Unit</th>
+                    <th class="d-none d-md-table-cell">Perusahaan</th>
                     <th class="cell-center">Status</th>
                 </tr>
                 </thead>
-                <tbody data-slot="position-rows"></tbody>
+                <tbody data-slot="rows"></tbody>
             </table>
         </div>
     </section>
 </template>
 
-<template data-tpl="position-row">
+<template data-tpl="row">
     <tr>
         <td>
             <div class="cell-composite">
-                <span class="cell-code" data-field="positionCode"></span>
-                <span data-field="name"></span>
+                <span class="cell-code" data-field="unitCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="name"></a>
             </div>
         </td>
-        <td class="cell-center text-mono" data-field="gradeCode"></td>
+        <td class="d-none d-md-table-cell" data-field="parentName"></td>
+        <td class="d-none d-md-table-cell" data-field="companyName"></td>
         <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
     </tr>
 </template>
 
-<template data-tpl="unit-form">
+<template data-tpl="view-body">
+    <div class="stack-panel">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Kode Unit</span>
+                <span class="detail-value text-mono" data-field="unitCode"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Perusahaan</span>
+                <span class="detail-value" data-field="companyName"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Induk Unit</span>
+                <span class="detail-value" data-field="parentName"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Status</span>
+                <div><span class="badge" data-field="statusLabel"></span></div>
+            </div>
+        </div>
+
+        <div class="stack-form">
+            <span class="detail-label">Sub-Unit Langsung</span>
+            <div class="table-wrap">
+                <table class="data-grid">
+                    <thead>
+                    <tr>
+                        <th>Sub-Unit</th>
+                        <th class="cell-center">Status</th>
+                    </tr>
+                    </thead>
+                    <tbody data-slot="child-rows"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</template>
+
+<template data-tpl="child-row">
+    <tr>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="unitCode"></span>
+                <span data-field="name"></span>
+            </div>
+        </td>
+        <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
+    </tr>
+</template>
+
+<template data-tpl="edit-form">
     <form data-form="unit" class="form-grid" novalidate>
+        <div class="form-field form-field-full" data-slot="company-combo-wrap">
+            <label>Perusahaan</label>
+            <div data-slot="company-combo"></div>
+        </div>
         <div class="form-field form-field-full">
             <label>Induk Unit (Opsional)</label>
             <div data-slot="parent-combo"></div>
@@ -65,23 +144,6 @@
         <div class="form-field">
             <label for="unit-name">Nama Unit</label>
             <input id="unit-name" name="name" type="text" maxlength="150" placeholder="Nama divisi / departemen" required>
-        </div>
-    </form>
-</template>
-
-<template data-tpl="position-form">
-    <form data-form="position" class="form-grid" novalidate>
-        <div class="form-field">
-            <label for="pos-code">Kode Jabatan</label>
-            <input id="pos-code" name="positionCode" type="text" maxlength="50" placeholder="mis. POS-MGR" required>
-        </div>
-        <div class="form-field">
-            <label for="pos-grade">Grade (Opsional)</label>
-            <input id="pos-grade" name="gradeCode" type="text" maxlength="30" placeholder="mis. G4">
-        </div>
-        <div class="form-field form-field-full">
-            <label for="pos-name">Nama Jabatan</label>
-            <input id="pos-name" name="name" type="text" maxlength="150" placeholder="Nama jabatan resmi" required>
         </div>
     </form>
 </template>

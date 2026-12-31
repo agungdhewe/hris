@@ -1,34 +1,74 @@
 <template data-tpl="page">
-    <section class="menu-section">
+    <section class="menu-section menu-section-fill">
         <div class="menu-header">
             <div>
                 <h1>Site / Lokasi Kerja</h1>
                 <p class="menu-subtitle">Cabang, kantor pusat, zona waktu IANA &amp; riwayat UMK</p>
+                <div class="mt-2" data-slot="filter-company-combo"></div>
             </div>
             <div class="menu-actions">
-                <button type="button" class="btn btn-primary" data-action="new-site">Tambah Site</button>
+                <button type="button" class="btn btn-outline btn-filter" data-action="toggle-filter" aria-expanded="false">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>Filter</span>
+                    <span class="badge badge-neutral filter-count-badge" data-slot="filter-count" hidden>0</span>
+                </button>
+                <button type="button" class="btn btn-primary" data-action="new-site">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Tambah Site</span>
+                </button>
             </div>
         </div>
 
-        <div class="table-wrap table-grid-scroll">
-            <table class="data-grid">
-                <thead>
-                <tr>
-                    <th>Site / Lokasi</th>
-                    <th class="d-none d-md-table-cell">Perusahaan</th>
-                    <th class="d-none d-md-table-cell">Timezone IANA</th>
-                    <th class="cell-center d-none d-md-table-cell">Kantor Pusat</th>
-                    <th class="cell-center">Status</th>
-                </tr>
-                </thead>
-                <tbody data-slot="rows"></tbody>
-            </table>
+        <form data-slot="filter-panel" class="filter-panel" hidden novalidate>
+            <div class="filter-grid">
+                <div class="form-field">
+                    <label for="site-filter-q">Cari Kode / Nama / Kota</label>
+                    <input id="site-filter-q" name="query" type="text" placeholder="Ketik kode, nama site, atau kota...">
+                </div>
+                <div class="form-field">
+                    <label for="site-filter-ho">Kantor Pusat</label>
+                    <select id="site-filter-ho" name="headOffice">
+                        <option value="">Semua Lokasi</option>
+                        <option value="YES">Kantor Pusat (YA)</option>
+                        <option value="NO">Cabang / Non-HO</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="site-filter-status">Status</label>
+                    <select id="site-filter-status" name="status">
+                        <option value="">Semua Status</option>
+                        <option value="ACTIVE">AKTIF</option>
+                        <option value="INACTIVE">NON_AKTIF</option>
+                    </select>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm">Terapkan</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="reset-filter">Reset Filter</button>
+            </div>
+        </form>
+
+        <div class="table-wrap table-grid-fill">
+            <div class="table-grid-body">
+                <table class="data-grid">
+                    <thead>
+                    <tr>
+                        <th>Site / Lokasi</th>
+                        <th class="d-none d-md-table-cell">Timezone IANA</th>
+                        <th class="cell-center d-none d-md-table-cell">Kantor Pusat</th>
+                        <th class="cell-center">Status</th>
+                    </tr>
+                    </thead>
+                    <tbody data-slot="rows"></tbody>
+                </table>
+            </div>
+            <div data-slot="pagination"></div>
         </div>
     </section>
 </template>
 
 <template data-tpl="row">
-    <tr>
+    <tr class="grid-row-clickable">
         <td>
             <div class="cell-composite">
                 <span class="cell-code" data-field="siteCode"></span>
@@ -36,7 +76,6 @@
                 <span class="cell-desc" data-field="city"></span>
             </div>
         </td>
-        <td class="d-none d-md-table-cell" data-field="companyName"></td>
         <td class="text-mono d-none d-md-table-cell" data-field="timezone"></td>
         <td class="cell-center d-none d-md-table-cell"><span class="badge" data-field="headOfficeLabel"></span></td>
         <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
@@ -78,22 +117,6 @@
                 </table>
             </div>
         </div>
-
-        <form data-form="umk" class="filter-panel" hidden novalidate>
-            <div class="filter-grid">
-                <div class="form-field">
-                    <label for="umk-amount">Nominal UMK Baru</label>
-                    <input id="umk-amount" name="amount" type="number" min="0" step="0.01" placeholder="mis. 5067381" required>
-                </div>
-                <div class="form-field">
-                    <label for="umk-date">Tanggal Berlaku</label>
-                    <input id="umk-date" name="effectiveDate" type="date" required>
-                </div>
-            </div>
-            <div class="filter-actions">
-                <button type="submit" class="btn btn-primary btn-sm" data-action="save-umk">Tambah UMK</button>
-            </div>
-        </form>
     </div>
 </template>
 
@@ -129,6 +152,38 @@
         <div class="form-check form-field-full">
             <input id="site-ho" name="headOffice" type="checkbox">
             <label for="site-ho">Kantor Pusat (Head Office)</label>
+        </div>
+        <div class="form-field form-field-full stack-form" data-slot="umk-edit-section" hidden>
+            <span class="detail-label">Riwayat &amp; Tambah UMK (IDR)</span>
+            <div class="table-wrap">
+                <table class="data-grid">
+                    <thead>
+                    <tr>
+                        <th>Berlaku Mulai</th>
+                        <th class="cell-right">Nominal UMK (IDR)</th>
+                    </tr>
+                    </thead>
+                    <tbody data-slot="edit-umk-rows"></tbody>
+                </table>
+            </div>
+            <div class="filter-panel">
+                <div class="filter-grid">
+                    <div class="form-field">
+                        <label for="umk-amount">Nominal UMK Baru</label>
+                        <input id="umk-amount" name="umkAmount" type="number" min="0" step="0.01" placeholder="mis. 5067381">
+                    </div>
+                    <div class="form-field">
+                        <label for="umk-date">Tanggal Berlaku</label>
+                        <input id="umk-date" name="umkEffectiveDate" type="date">
+                    </div>
+                </div>
+                <div class="filter-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-action="save-umk">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                        <span>Tambah UMK</span>
+                    </button>
+                </div>
+            </div>
         </div>
     </form>
 </template>

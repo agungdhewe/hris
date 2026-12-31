@@ -5,7 +5,7 @@
 
 import {
     apiFetch, clearButtonBusy, createSearchableCombobox,
-    promptReasonDialog, setButtonBusy, showToast, validateFormInline
+    promptReasonDialog, renderPagination, setButtonBusy, setFieldError, showToast
 } from '../core/ui.js';
 import { openCrudFlow } from '../core/crudDialog.js';
 import { applyBadge, formatDate, formatDecimal } from '../core/format.js';
@@ -34,19 +34,181 @@ export async function mountSite(containerEl, tplDoc, uiContext) {
     }
 
     const tbody = containerEl.querySelector('[data-slot="rows"]');
-    let companies = [];
-    let companyMap = new Map();
+    const paginationEl = containerEl.querySelector('[data-slot="pagination"]');
+    const filterToggleBtn = containerEl.querySelector('[data-action="toggle-filter"]');
+    const filterCountBadge = containerEl.querySelector('[data-slot="filter-count"]');
+    const filterPanel = containerEl.querySelector('[data-slot="filter-panel"]');
+    const filterCompanySlot = containerEl.querySelector('[data-slot="filter-company-combo"]');
+    const resetFilterBtn = containerEl.querySelector('[data-action="reset-filter"]');
+
+    // Daftar perusahaan yang dimiliki/diakses oleh user saat ini.
+    const allowedCompanies = Array.isArray(uiContext?.allowedCompanies) ? uiContext.allowedCompanies : [];
+    const allowedCompanyIds = new Set(allowedCompanies.map((c) => Number(c.id)));
+
+    function getDefaultCompanyId() {
+        const activeId = uiContext?.activeCompanyId;
+        if (activeId != null && allowedCompanyIds.has(Number(activeId))) {
+            return String(activeId);
+        }
+        return allowedCompanies.length > 0 ? String(allowedCompanies[0].id) : '';
+    }
+
+    let companies = allowedCompanies.slice();
+    let companyMap = new Map(allowedCompanies.map((c) => [Number(c.id), c]));
+    let allSites = [];
+    let companyFilterCombo = null;
+    let currentPage = 0;
+    let pageSize = 10;
+    const filters = { query: '', companyId: getDefaultCompanyId(), headOffice: '', status: '' };
+
+    function populateCompanyFilter() {
+        if (!filterCompanySlot) {
+            return;
+        }
+        companyFilterCombo = createSearchableCombobox(filterCompanySlot, {
+            options: allowedCompanies.map((c) => ({
+                value: c.id,
+                name: c.name,
+                code: c.code || c.companyCode,
+                active: c.active !== false
+            })),
+            placeholder: '-- Pilih Perusahaan --',
+            unitLabel: 'perusahaan',
+            initialValue: filters.companyId ? Number(filters.companyId) : null,
+            onSelect: (opt) => {
+                if (!opt) {
+                    return;
+                }
+                filters.companyId = String(opt.value);
+                currentPage = 0;
+                renderSites();
+            }
+        });
+    }
+
+    function updateFilterBadge() {
+        const count = [filters.query, filters.headOffice, filters.status].filter(Boolean).length;
+        if (filterCountBadge) {
+            filterCountBadge.textContent = String(count);
+            filterCountBadge.hidden = count === 0;
+        }
+        filterToggleBtn?.classList.toggle('has-active', count > 0);
+    }
+
+    function resetFilters() {
+        filters.query = '';
+        filters.companyId = getDefaultCompanyId();
+        filters.headOffice = '';
+        filters.status = '';
+        currentPage = 0;
+        filterPanel?.reset();
+        if (companyFilterCombo && filters.companyId) {
+            companyFilterCombo.setValue(Number(filters.companyId));
+        }
+        updateFilterBadge();
+        renderSites();
+    }
+
+    function renderSites() {
+        const q = filters.query.toLowerCase();
+        const filtered = allSites.filter((s) => {
+            if (q && !`${s.siteCode || ''} ${s.name || ''} ${s.city || ''}`.toLowerCase().includes(q)) {
+                return false;
+            }
+            if (filters.companyId && String(s.companyId) !== String(filters.companyId)) {
+                return false;
+            }
+            if (filters.headOffice === 'YES' && !s.headOffice) {
+                return false;
+            }
+            if (filters.headOffice === 'NO' && s.headOffice) {
+                return false;
+            }
+            if (filters.status === 'ACTIVE' && !s.active) {
+                return false;
+            }
+            if (filters.status === 'INACTIVE' && s.active) {
+                return false;
+            }
+            return true;
+        });
+
+        const hasActiveFilter = Boolean(filters.query || filters.headOffice || filters.status);
+        const totalItems = filtered.length;
+        const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+        if (currentPage >= totalPages) {
+            currentPage = totalPages - 1;
+        }
+        const pageItems = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+
+        renderPagination(paginationEl, {
+            page: currentPage,
+            size: pageSize,
+            itemCount: pageItems.length,
+            totalItems,
+            onPageChange: (nextPage) => {
+                currentPage = nextPage;
+                renderSites();
+            },
+            onSizeChange: (nextSize) => {
+                pageSize = nextSize;
+                currentPage = 0;
+                renderSites();
+            }
+        });
+
+        if (filtered.length === 0 && hasActiveFilter) {
+            renderGridState(tbody, {
+                title: 'Tidak ada site yang cocok dengan filter',
+                description: 'Ubah kriteria pencarian atau reset filter untuk melihat semua lokasi kerja.',
+                actionLabel: 'Reset Filter',
+                onAction: resetFilters
+            });
+            return;
+        }
+
+        renderList(tbody, rowTpl, pageItems, (s) => ({
+            ...s,
+            companyName: companyMap.get(s.companyId)?.name || `#${s.companyId}`,
+            city: s.city || '-',
+            headOfficeLabel: s.headOffice ? 'YA' : '-',
+            statusLabel: s.active ? 'AKTIF' : 'NON_AKTIF'
+        }));
+
+        if (pageItems.length > 0) {
+            tbody.querySelectorAll('tr').forEach((tr, idx) => {
+                const site = pageItems[idx];
+                tr.addEventListener('click', (e) => {
+                    if (e.target.closest('button, input, select, textarea')) {
+                        return;
+                    }
+                    if (e.target.closest('[data-action="view"]')) {
+                        e.preventDefault();
+                    }
+                    openSiteCrud(site, 'view');
+                });
+            });
+        }
+    }
 
     async function loadSites() {
         renderGridState(tbody, { title: 'Memuat daftar site...' });
-        const companyParam = uiContext?.activeCompanyId ? `&companyId=${uiContext.activeCompanyId}` : '';
+        // Grid site tidak terpengaruh oleh filter perusahaan di header; muat semua site lalu batasi sesuai perusahaan milik user.
         const [compResp, siteResp] = await Promise.all([
             apiFetch('/api/v1/master/companies?page=0&size=100'),
-            apiFetch(`/api/v1/master/sites?page=0&size=50${companyParam}`)
+            apiFetch('/api/v1/master/sites?page=0&size=100')
         ]);
         if (compResp.ok) {
-            companies = await compResp.json();
-            companyMap = new Map(companies.map((c) => [c.id, c]));
+            const fetchedCompanies = await compResp.json();
+            if (allowedCompanies.length > 0) {
+                companies = fetchedCompanies.filter((c) => allowedCompanyIds.has(Number(c.id)));
+                if (companies.length === 0) {
+                    companies = allowedCompanies.slice();
+                }
+            } else {
+                companies = fetchedCompanies;
+            }
+            fetchedCompanies.forEach((c) => companyMap.set(Number(c.id), c));
         }
         if (!siteResp.ok) {
             renderGridState(tbody, {
@@ -58,24 +220,11 @@ export async function mountSite(containerEl, tplDoc, uiContext) {
             showToast('Gagal memuat daftar site.', 'danger');
             return;
         }
-        const sites = await siteResp.json();
-        renderList(tbody, rowTpl, sites, (s) => ({
-            ...s,
-            companyName: companyMap.get(s.companyId)?.name || `#${s.companyId}`,
-            city: s.city || '-',
-            headOfficeLabel: s.headOffice ? 'YA' : '-',
-            statusLabel: s.active ? 'AKTIF' : 'NON_AKTIF'
-        }));
-
-        if (sites.length > 0) {
-            tbody.querySelectorAll('tr').forEach((tr, idx) => {
-                const site = sites[idx];
-                tr.querySelector('[data-action="view"]').addEventListener('click', (e) => {
-                    e.preventDefault();
-                    openSiteCrud(site, 'view');
-                });
-            });
-        }
+        const fetchedSites = await siteResp.json();
+        allSites = allowedCompanyIds.size > 0
+            ? fetchedSites.filter((s) => allowedCompanyIds.has(Number(s.companyId)))
+            : fetchedSites;
+        renderSites();
     }
 
     async function openSiteCrud(site, initialMode = 'view') {
@@ -86,7 +235,6 @@ export async function mountSite(containerEl, tplDoc, uiContext) {
                 const frag = viewBodyTpl.content.cloneNode(true);
                 const bodyEl = frag.querySelector('.stack-panel');
                 const umkTbody = frag.querySelector('[data-slot="umk-rows"]');
-                const umkForm = frag.querySelector('[data-form="umk"]');
 
                 frag.querySelector('[data-field="companyName"]').textContent = companyMap.get(site.companyId)?.name || `#${site.companyId}`;
                 frag.querySelector('[data-field="timezone"]').textContent = site.timezone;
@@ -97,52 +245,17 @@ export async function mountSite(containerEl, tplDoc, uiContext) {
                 hoBadge.textContent = hoText;
                 applyBadge(hoBadge, hoText);
 
-                async function loadUmk() {
-                    const resp = await apiFetch(`/api/v1/master/sites/${site.id}/umk`);
-                    if (!resp.ok) return;
+                const resp = await apiFetch(`/api/v1/master/sites/${site.id}/umk`);
+                if (resp.ok) {
                     const rows = await resp.json();
                     renderList(umkTbody, umkRowTpl, rows, (u) => ({
                         effectiveDateFormatted: formatDate(u.effectiveDate),
                         amountFormatted: formatDecimal(u.amount)
                     }), {
                         emptyTitle: 'Belum ada riwayat UMK',
-                        emptyMessage: 'Tambahkan nilai UMK berlaku pada lokasi ini bila diperlukan.'
+                        emptyMessage: 'Tambahkan nilai UMK melalui tombol Edit bila diperlukan.'
                     });
                 }
-
-                if (perms.canUpdate !== false) {
-                    umkForm.hidden = false;
-                    const saveUmkBtn = umkForm.querySelector('[data-action="save-umk"]');
-                    umkForm.addEventListener('submit', async (e) => {
-                        e.preventDefault();
-                        if (!validateFormInline(umkForm)) {
-                            return;
-                        }
-                        setButtonBusy(saveUmkBtn, 'Menyimpan...');
-                        try {
-                            const resp = await apiFetch(`/api/v1/master/sites/${site.id}/umk`, {
-                                method: 'POST',
-                                idempotencyKey: crypto.randomUUID(),
-                                body: JSON.stringify({
-                                    amount: Number(umkForm.elements.amount.value),
-                                    effectiveDate: umkForm.elements.effectiveDate.value
-                                })
-                            });
-                            if (!resp.ok) {
-                                const err = await resp.json().catch(() => ({}));
-                                showToast(err.message || 'Gagal menambah UMK.', 'danger');
-                                return;
-                            }
-                            umkForm.reset();
-                            showToast('Data UMK berhasil ditambahkan.', 'success');
-                            await loadUmk();
-                        } finally {
-                            clearButtonBusy(saveUmkBtn);
-                        }
-                    });
-                }
-
-                await loadUmk();
 
                 const actions = [];
                 if (perms.canUpdate !== false) {
@@ -161,8 +274,25 @@ export async function mountSite(containerEl, tplDoc, uiContext) {
                 const formEl = frag.querySelector('[data-form="site"]');
                 const comboWrap = frag.querySelector('[data-slot="company-combo-wrap"]');
                 const comboSlot = frag.querySelector('[data-slot="company-combo"]');
+                const umkSection = frag.querySelector('[data-slot="umk-edit-section"]');
+                const editUmkTbody = frag.querySelector('[data-slot="edit-umk-rows"]');
+                const saveUmkBtn = frag.querySelector('[data-action="save-umk"]');
 
                 let selectedCompanyId = site?.companyId || uiContext?.activeCompanyId || (companies.length === 1 ? companies[0].id : null);
+
+                async function loadEditUmk() {
+                    if (!site || !editUmkTbody) return;
+                    const resp = await apiFetch(`/api/v1/master/sites/${site.id}/umk`);
+                    if (!resp.ok) return;
+                    const rows = await resp.json();
+                    renderList(editUmkTbody, umkRowTpl, rows, (u) => ({
+                        effectiveDateFormatted: formatDate(u.effectiveDate),
+                        amountFormatted: formatDecimal(u.amount)
+                    }), {
+                        emptyTitle: 'Belum ada riwayat UMK',
+                        emptyMessage: 'Tambahkan nilai UMK berlaku pada lokasi ini bila diperlukan.'
+                    });
+                }
 
                 if (fromView && site) {
                     comboWrap.hidden = true;
@@ -172,6 +302,53 @@ export async function mountSite(containerEl, tplDoc, uiContext) {
                     formEl.elements.city.value = site.city || '';
                     formEl.elements.timezone.value = site.timezone;
                     formEl.elements.headOffice.checked = Boolean(site.headOffice);
+
+                    if (umkSection) {
+                        umkSection.hidden = false;
+                        loadEditUmk();
+                    }
+                    if (saveUmkBtn) {
+                        saveUmkBtn.addEventListener('click', async () => {
+                            const amountInput = formEl.elements.umkAmount;
+                            const dateInput = formEl.elements.umkEffectiveDate;
+                            const amountVal = amountInput.value.trim();
+                            const dateVal = dateInput.value.trim();
+                            let valid = true;
+                            if (!amountVal || Number(amountVal) < 0) {
+                                setFieldError(amountInput, 'Masukkan nominal UMK yang valid.');
+                                valid = false;
+                            }
+                            if (!dateVal) {
+                                setFieldError(dateInput, 'Pilih tanggal berlaku UMK.');
+                                valid = false;
+                            }
+                            if (!valid) {
+                                return;
+                            }
+                            setButtonBusy(saveUmkBtn, 'Menyimpan...');
+                            try {
+                                const resp = await apiFetch(`/api/v1/master/sites/${site.id}/umk`, {
+                                    method: 'POST',
+                                    idempotencyKey: crypto.randomUUID(),
+                                    body: JSON.stringify({
+                                        amount: Number(amountVal),
+                                        effectiveDate: dateVal
+                                    })
+                                });
+                                if (!resp.ok) {
+                                    const err = await resp.json().catch(() => ({}));
+                                    showToast(err.message || 'Gagal menambah UMK.', 'danger');
+                                    return;
+                                }
+                                amountInput.value = '';
+                                dateInput.value = '';
+                                showToast('Data UMK berhasil ditambahkan.', 'success');
+                                await loadEditUmk();
+                            } finally {
+                                clearButtonBusy(saveUmkBtn);
+                            }
+                        });
+                    }
                 } else if (companies.length <= 1) {
                     comboWrap.hidden = true;
                 } else {
@@ -190,7 +367,7 @@ export async function mountSite(containerEl, tplDoc, uiContext) {
                 }
 
                 return {
-                    title: fromView ? 'Edit Site' : 'Tambah Site Baru',
+                    title: fromView ? 'Edit Site' : 'Tambah Site',
                     subtitle: fromView && site ? site.siteCode : '',
                     formEl,
                     canDelete: fromView && perms.canDelete !== false && Boolean(site?.active),
@@ -260,9 +437,54 @@ export async function mountSite(containerEl, tplDoc, uiContext) {
         });
     }
 
+    if (filterToggleBtn && filterPanel) {
+        filterToggleBtn.addEventListener('click', () => {
+            const isOpen = filterPanel.hidden;
+            filterPanel.hidden = !isOpen;
+            filterToggleBtn.setAttribute('aria-expanded', String(isOpen));
+            filterToggleBtn.classList.toggle('is-open', isOpen);
+        });
+    }
+
+    if (filterPanel) {
+        filterPanel.addEventListener('submit', (e) => {
+            e.preventDefault();
+            filters.query = filterPanel.elements.query.value.trim();
+            filters.headOffice = filterPanel.elements.headOffice.value;
+            filters.status = filterPanel.elements.status.value;
+            currentPage = 0;
+            updateFilterBadge();
+            renderSites();
+        });
+    }
+
+    function handleHeaderCompanyChanged(e) {
+        if (!containerEl.isConnected) {
+            window.removeEventListener('hris:company-changed', handleHeaderCompanyChanged);
+            return;
+        }
+        const nextId = e?.detail?.activeCompanyId;
+        if (nextId != null && allowedCompanyIds.has(Number(nextId))) {
+            filters.companyId = String(nextId);
+            currentPage = 0;
+            if (companyFilterCombo) {
+                companyFilterCombo.setValue(Number(nextId));
+            }
+            updateFilterBadge();
+            renderSites();
+        }
+    }
+    window.addEventListener('hris:company-changed', handleHeaderCompanyChanged);
+
+    if (resetFilterBtn) {
+        resetFilterBtn.addEventListener('click', resetFilters);
+    }
+
     if (newBtn) {
         newBtn.addEventListener('click', () => openSiteCrud(null, 'create'));
     }
 
+    populateCompanyFilter();
+    updateFilterBadge();
     await loadSites();
 }

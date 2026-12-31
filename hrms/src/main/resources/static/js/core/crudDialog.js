@@ -18,6 +18,15 @@ import {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+function setButtonIconLabel(btn, iconClass, labelText) {
+    const icon = document.createElement('i');
+    icon.className = `bi ${iconClass}`;
+    icon.setAttribute('aria-hidden', 'true');
+    const span = document.createElement('span');
+    span.textContent = labelText;
+    btn.replaceChildren(icon, span);
+}
+
 function createMaximizeIcon(isMaximized) {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
@@ -279,25 +288,30 @@ export async function openCrudFlow({
         const footer = document.createElement('div');
         footer.className = 'modal-footer modal-footer-split';
 
-        let delBtn = null;
+        const leftGroup = document.createElement('div');
+        leftGroup.className = 'modal-footer-left';
+
+        const dangerButtons = [];
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
-        cancelBtn.className = 'btn btn-outline';
-        cancelBtn.textContent = 'Batal';
+        cancelBtn.className = 'btn btn-secondary';
+        setButtonIconLabel(cancelBtn, 'bi-x-lg', 'Batal');
 
         const saveBtn = document.createElement('button');
         saveBtn.type = 'button';
         saveBtn.className = 'btn btn-primary';
-        saveBtn.textContent = editData.saveLabel || 'Simpan';
+        setButtonIconLabel(saveBtn, 'bi-floppy', editData.saveLabel || 'Simpan');
         activeSaveBtn = saveBtn;
 
         if (fromView && editData.canDelete && typeof editData.onDelete === 'function') {
-            delBtn = document.createElement('button');
+            const delLabel = editData.deleteLabel || 'Hapus';
+            const delIcon = /nonaktif/i.test(delLabel) ? 'bi-slash-circle' : 'bi-trash3';
+            const delBtn = document.createElement('button');
             delBtn.type = 'button';
-            delBtn.className = 'btn btn-danger-outline';
-            delBtn.textContent = editData.deleteLabel || 'Hapus';
+            delBtn.className = 'btn btn-danger';
+            setButtonIconLabel(delBtn, delIcon, delLabel);
             delBtn.addEventListener('click', async () => {
-                setButtonBusy(delBtn, 'Menghapus...', [cancelBtn, saveBtn]);
+                setButtonBusy(delBtn, 'Memproses...', [cancelBtn, saveBtn, ...dangerButtons]);
                 try {
                     const ok = await editData.onDelete();
                     if (ok) {
@@ -311,7 +325,36 @@ export async function openCrudFlow({
                     clearButtonBusy(delBtn);
                 }
             });
-            footer.appendChild(delBtn);
+            dangerButtons.push(delBtn);
+            leftGroup.appendChild(delBtn);
+        }
+
+        if (fromView && editData.canDeactivate && typeof editData.onDeactivate === 'function') {
+            const deactBtn = document.createElement('button');
+            deactBtn.type = 'button';
+            deactBtn.className = 'btn btn-danger';
+            setButtonIconLabel(deactBtn, 'bi-slash-circle', editData.deactivateLabel || 'Nonaktifkan');
+            deactBtn.addEventListener('click', async () => {
+                setButtonBusy(deactBtn, 'Menonaktifkan...', [cancelBtn, saveBtn, ...dangerButtons]);
+                try {
+                    const ok = await editData.onDeactivate();
+                    if (ok) {
+                        isDirtyFlag = false;
+                        if (typeof onRefreshGrid === 'function') {
+                            await onRefreshGrid();
+                        }
+                        closeToGrid();
+                    }
+                } finally {
+                    clearButtonBusy(deactBtn);
+                }
+            });
+            dangerButtons.push(deactBtn);
+            leftGroup.appendChild(deactBtn);
+        }
+
+        if (leftGroup.childElementCount > 0) {
+            footer.appendChild(leftGroup);
         }
 
         const rightGroup = document.createElement('div');
@@ -333,7 +376,7 @@ export async function openCrudFlow({
             if (!validateFormInline(formEl, editData.validate)) {
                 return;
             }
-            setButtonBusy(saveBtn, 'Menyimpan...', [cancelBtn, delBtn]);
+            setButtonBusy(saveBtn, 'Menyimpan...', [cancelBtn, ...dangerButtons]);
             try {
                 await editData.onSave(formEl);
                 isDirtyFlag = false;

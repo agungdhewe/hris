@@ -6,9 +6,46 @@
                 <p class="menu-subtitle">Entitas hukum internal, perusahaan klien penempatan &amp; hierarki organisasi</p>
             </div>
             <div class="menu-actions">
-                <button type="button" class="btn btn-primary" data-action="new-company">Tambah Perusahaan</button>
+                <button type="button" class="btn btn-outline btn-filter" data-action="toggle-filter" aria-expanded="false">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>Filter</span>
+                    <span class="badge badge-neutral filter-count-badge" data-slot="filter-count" hidden>0</span>
+                </button>
+                <button type="button" class="btn btn-primary" data-action="new-company">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Tambah Perusahaan</span>
+                </button>
             </div>
         </div>
+
+        <form data-slot="filter-panel" class="filter-panel" hidden novalidate>
+            <div class="filter-grid">
+                <div class="form-field">
+                    <label for="comp-filter-q">Cari Kode / Nama</label>
+                    <input id="comp-filter-q" name="query" type="text" placeholder="Ketik kode atau nama perusahaan...">
+                </div>
+                <div class="form-field">
+                    <label for="comp-filter-type">Tipe Perusahaan</label>
+                    <select id="comp-filter-type" name="companyType">
+                        <option value="">Semua Tipe</option>
+                        <option value="INTERNAL">INTERNAL</option>
+                        <option value="CLIENT">CLIENT</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="comp-filter-status">Status</label>
+                    <select id="comp-filter-status" name="status">
+                        <option value="">Semua Status</option>
+                        <option value="ACTIVE">AKTIF</option>
+                        <option value="INACTIVE">NON_AKTIF</option>
+                    </select>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm">Terapkan</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="reset-filter">Reset Filter</button>
+            </div>
+        </form>
 
         <div class="table-wrap table-grid-scroll">
             <table class="data-grid">

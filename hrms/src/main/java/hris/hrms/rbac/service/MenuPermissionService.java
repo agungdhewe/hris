@@ -269,12 +269,12 @@ public class MenuPermissionService {
             case "SYSTEM_ADMIN" -> FULL;
             case "HR_ADMIN" -> switch (menuCode) {
                 case "dashboard", "company", "auditLog" -> READ_ONLY;
-                case "site", "orgUnit", "shift", "masterPolicy", "userInvitations" -> CRUD;
+                case "site", "orgUnit", "jobPosition", "shift", "masterPolicy", "userInvitations" -> CRUD;
                 case "employee", "onboarding", "career", "mutation", "disciplinary", "exitClearance", "attendance", "leave" -> FULL;
                 default -> NONE;
             };
             case "PAYROLL_OFFICER" -> switch (menuCode) {
-                case "dashboard", "company", "site", "orgUnit", "employee", "shift", "attendance", "masterPolicy", "auditLog" -> READ_ONLY;
+                case "dashboard", "company", "site", "orgUnit", "jobPosition", "employee", "shift", "attendance", "masterPolicy", "auditLog" -> READ_ONLY;
                 case "compensation", "payroll" -> FULL;
                 case "leave" -> READ_ONLY;
                 default -> NONE;

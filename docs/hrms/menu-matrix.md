@@ -60,6 +60,7 @@
 | **Perusahaan** (`company`) | `master-policy` | `CRUD+`*11* | `R` | `R` | `R` | `—` | `—` | `—` | `—` |
 | **Site / Lokasi Kerja** (`site`) | `master-policy` | `CRUD` | `CRUD` | `R` | `R` | `—` | `—` | `—` | `—` |
 | **Struktur Organisasi** (`orgUnit`) | `master-policy` | `CRUD` | `CRUD` | `R` | `R` | `—` | `—` | `—` | `—` |
+| **Jabatan** (`jobPosition`) | `master-policy` | `CRUD` | `CRUD` | `R` | `R` | `—` | `—` | `—` | `—` |
 | **Kalender, Pay Group & Kebijakan** (`masterPolicy`) | `master-policy` | `CRUD+`*12* | `CRUD`*12* | `R/Act`*12* | `R` | `—` | `—` | `—` | `—` |
 | **Undangan Pengguna** (`userInvitations`) | `master-policy` | `CRUD+`*13* | `CRUD`*13* | `—` | `—` | `—` | `—` | `—` | `—` |
 | **Hak Akses Menu** (`roleAccess`) | — | `CRUD+`*14* | `—` | `—` | `—` | `—` | `—` | `—` | `—` |
@@ -79,7 +80,7 @@
 - `*8` **`attendance`**: konfigurasi aturan lokasi/perangkat QR hanya `SYSTEM_ADMIN` & `HR_ADMIN`; pencatatan absensi/koreksi mengikuti konteks sesi & `employment_id`.
 - `*9` **`leave`**: kelola jenis cuti, penyesuaian saldo, & pembatalan lewat hari-H hanya `SYSTEM_ADMIN` / `HR_ADMIN`; approval mengikuti `approval_step` (dan `HR_ADMIN` dapat mengambil alih step `OVERDUE`).
 - `*10` **`SYSTEM_ADMIN` pada `payroll`**: satu-satunya role yang boleh melakukan **override darurat** finalisasi payroll (mis. blokir `HARD_BLOCK` exit clearance).
-- `*11` **`company` (Perusahaan)**: dikelola khusus **`SYSTEM_ADMIN`** (`HR_ADMIN`/`PAYROLL_OFFICER`/`AUDITOR` *read-only*). Halaman detail perusahaan menampilkan pasangan perusahaan dengan daftar struktur organisasi (`org_unit`) hierarkisnya. Sementara **`site`** dan **`orgUnit`** dikelola **`HR_ADMIN`** (dan `SYSTEM_ADMIN`).
+- `*11` **`company` (Perusahaan)**: dikelola khusus **`SYSTEM_ADMIN`** (`HR_ADMIN`/`PAYROLL_OFFICER`/`AUDITOR` *read-only*). Halaman detail perusahaan menampilkan pasangan perusahaan dengan daftar struktur organisasi (`org_unit`) hierarkisnya. Sementara **`site`**, **`orgUnit`**, dan **`jobPosition`** dikelola **`HR_ADMIN`** (dan `SYSTEM_ADMIN`).
 - `*12` **`masterPolicy`**:
   - `module_toggle`: **hanya `SYSTEM_ADMIN`**.
   - `pay_group`: **`SYSTEM_ADMIN` & `PAYROLL_OFFICER`**.
