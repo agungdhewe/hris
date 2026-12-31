@@ -1,5 +1,12 @@
 import { mountLazyDashboard } from '../core/dashboardLoader.js';
 
+/**
+ * Memuat Dashboard Payroll & Pajak PPh 21 (PAYROLL_OFFICER) dengan lazy widget cutoff & run penggajian.
+ *
+ * @param {HTMLElement} containerEl Kontainer utama <main>.
+ * @param {Document} tplDoc Dokumen template HTML dashboard.
+ * @param {object} uiContext Konteks sesi aktif.
+ */
 export async function mountDashboardPayrollOfficer(containerEl, tplDoc, uiContext) {
     await mountLazyDashboard(containerEl, tplDoc, uiContext, {
         roleLabel: 'PAYROLL_OFFICER',

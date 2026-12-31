@@ -17,13 +17,18 @@
 
 ---
 
-## 2. Tata Letak Header & Sidebar
+## 2. Tata Letak Header, Sidebar & App-Shell
+
+- **Stack & Aset Lokal**: **Bootstrap 5.3+ & Bootstrap Icons** disimpan lokal di `static/css/vendor/` dan `static/js/vendor/` (**tanpa CDN eksternal** karena CSP `'self'`), dengan override minimal di `app.css`.
+- **Full-Viewport App-Shell**: menggunakan tinggi **`100dvh`**, **`navbar-dark`**, **mini-sidebar collapsible (`68px` pada `>= 1200px`)**, dan **offcanvas sidebar (`< 1200px`)**.
+- **Tema Light & Dark Mode**: menggunakan atribut **`<html data-bs-theme="light|dark">`** (tersimpan di `localStorage` dengan fallback `prefers-color-scheme`) dan CSS variables Bootstrap (`--bs-body-bg`, `--bs-tertiary-bg`, `--bs-body-color`, `--bs-secondary-color`, `--bs-border-color`, `--bs-primary-rgb`).
+- **Grid & Dialog Terpusat**: gunakan sel komposit vertikal + `d-none d-md-table-cell` untuk kolom non-esensial di mobile, serta helper Dialog View ↔ Dialog Edit terpusat **`crudDialog.js`** sesuai [`ui-grid-dialog-standards.md`](ui-grid-dialog-standards.md).
 
 ### Desktop (`>= 768px`)
 
 ```text
 +---------------------------------------------------------------------------------+
-| [UserIcon Nama User]  [Judul Aplikasi] [v0.1.0]        [Nama Perusahaan v]      |
+| [◧] [Judul Aplikasi] [v0.1.0]        [Nama Perusahaan v]     [Nama User Avatar] |
 +--------------------+------------------------------------------------------------+
 | [Cari menu...    ] | <main>                                                     |
 | [Dashboard       ] | Default: Dashboard sesuai role aktif                       |
@@ -40,7 +45,7 @@
 
 ```text
 +----------------------------------------+
-| [≡] [UserIcon]  [Nama Perusahaan v]    |
+| [≡] [Nama Perusahaan v]       [Avatar] |
 +----------------------------------------+
 | <main>                                 |
 | Judul Menu + konten mobile-friendly    |
@@ -57,12 +62,12 @@
 1. **Tanpa judul menu di header** — judul halaman/menu hanya tampil di dalam area `<main>`.
 2. **Tanpa tombol Logout di header** — dipindahkan ke **kiri bawah sidebar** (footer tetap/sticky di `<aside id="app-sidebar">`) dan tersedia juga di halaman **Profil Saya**.
 3. **Tanpa tombol switch Dark/Light di header** — dipindahkan ke halaman **Profil Saya**.
-4. **Identitas User (Pojok Kiri)**:
-   - Desktop: icon user + nama user yang login.
-   - Mobile: cukup icon user saja.
+4. **Identitas User (Pojok Kanan)**:
+   - Desktop: nama user yang login + avatar/icon user di pojok kanan header.
+   - Mobile: cukup avatar/icon user saja di pojok kanan header (target sentuh `>= 44×44 px`).
    - Dapat diklik → membuka halaman **Profil Saya** (`profile.html` + `profile.js`).
 5. **Judul Aplikasi & Versi**:
-   - Di sebelah kanan identitas user (atau area kiri header), berisi `APP_TITLE` + badge `APP_VERSION`.
+   - Di area kiri header (di sebelah kanan tombol collapse sidebar pada `>= 1200px` atau hamburger pada `< 1200px`), berisi `APP_TITLE` + badge `APP_VERSION`.
    - **Disembunyikan di mobile** (`< 768px`).
 6. **Nama Perusahaan (Tengah Desktop → Kiri Mobile)**:
    - Menampilkan nama perusahaan yang sedang aktif.
@@ -120,7 +125,7 @@ Mengikuti pola **Hybrid 1-ke-1**:
 Fitur wajib di halaman **Profil Saya**:
 1. **Ringkasan Akun**: nama lengkap, username, email, role aktif, status MFA, dan perusahaan aktif.
 2. **Foto Profil**: preview foto + upload ke `POST /api/v1/profile/photo` (validasi 2 MB, magic bytes JPEG/PNG/WebP, streaming proxy ber-header `nosniff` + `CSP: default-src 'none'; sandbox`, disimpan di RustFS).
-3. **Switch Dark / Light Mode**: menggunakan mekanisme `theme.js` (`data-theme="dark" | "light"` + `localStorage` + fallback `prefers-color-scheme`).
+3. **Switch Dark / Light Mode**: menggunakan mekanisme `theme.js` (`<html data-bs-theme="dark|light">` + `localStorage` + fallback `prefers-color-scheme`).
 4. **Ganti / Reset Password**: form password lama + password baru + konfirmasi (patuh aturan panjang min 8 karakter, atau min 12 karakter untuk `SYSTEM_ADMIN`, `HR_ADMIN`, `PAYROLL_OFFICER`).
 5. **Aktivasi MFA**: jika belum aktif, tampilkan QR Code (`qrDataUri`), `secretBase32`, dan input verifikasi OTP (`TOTP`). Jika sudah aktif, tampilkan status aktif & opsi kelola sesuai kebijakan keamanan.
 6. **Tombol Logout (`Keluar`)**: POST `/logout` dengan header CSRF.

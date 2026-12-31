@@ -1,0 +1,134 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <div>
+                <h1>Site / Lokasi Kerja</h1>
+                <p class="menu-subtitle">Cabang, kantor pusat, zona waktu IANA &amp; riwayat UMK</p>
+            </div>
+            <div class="menu-actions">
+                <button type="button" class="btn btn-primary" data-action="new-site">Tambah Site</button>
+            </div>
+        </div>
+
+        <div class="table-wrap table-grid-scroll">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Site / Lokasi</th>
+                    <th class="d-none d-md-table-cell">Perusahaan</th>
+                    <th class="d-none d-md-table-cell">Timezone IANA</th>
+                    <th class="cell-center d-none d-md-table-cell">Kantor Pusat</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="row">
+    <tr>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="siteCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="name"></a>
+                <span class="cell-desc" data-field="city"></span>
+            </div>
+        </td>
+        <td class="d-none d-md-table-cell" data-field="companyName"></td>
+        <td class="text-mono d-none d-md-table-cell" data-field="timezone"></td>
+        <td class="cell-center d-none d-md-table-cell"><span class="badge" data-field="headOfficeLabel"></span></td>
+        <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
+    </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="stack-panel">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Perusahaan</span>
+                <span class="detail-value" data-field="companyName"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Timezone IANA</span>
+                <span class="detail-value text-mono" data-field="timezone"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Kantor Pusat</span>
+                <div><span class="badge" data-field="headOfficeLabel"></span></div>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Kota / Alamat</span>
+                <span class="detail-value" data-field="addressLabel"></span>
+            </div>
+        </div>
+
+        <div class="stack-form">
+            <span class="detail-label">Riwayat UMK (IDR)</span>
+            <div class="table-wrap">
+                <table class="data-grid">
+                    <thead>
+                    <tr>
+                        <th>Berlaku Mulai</th>
+                        <th class="cell-right">Nominal UMK (IDR)</th>
+                    </tr>
+                    </thead>
+                    <tbody data-slot="umk-rows"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <form data-form="umk" class="filter-panel" hidden novalidate>
+            <div class="filter-grid">
+                <div class="form-field">
+                    <label for="umk-amount">Nominal UMK Baru</label>
+                    <input id="umk-amount" name="amount" type="number" min="0" step="0.01" placeholder="mis. 5067381" required>
+                </div>
+                <div class="form-field">
+                    <label for="umk-date">Tanggal Berlaku</label>
+                    <input id="umk-date" name="effectiveDate" type="date" required>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm" data-action="save-umk">Tambah UMK</button>
+            </div>
+        </form>
+    </div>
+</template>
+
+<template data-tpl="umk-row">
+    <tr>
+        <td data-field="effectiveDateFormatted"></td>
+        <td class="cell-right" data-field="amountFormatted"></td>
+    </tr>
+</template>
+
+<template data-tpl="edit-form">
+    <form data-form="site" class="form-grid" novalidate>
+        <div class="form-field form-field-full" data-slot="company-combo-wrap">
+            <label>Perusahaan</label>
+            <div data-slot="company-combo"></div>
+        </div>
+        <div class="form-field">
+            <label for="site-code">Kode Site</label>
+            <input id="site-code" name="siteCode" type="text" maxlength="50" placeholder="mis. JKT-HQ" required>
+        </div>
+        <div class="form-field">
+            <label for="site-name">Nama Site</label>
+            <input id="site-name" name="name" type="text" maxlength="150" placeholder="Nama cabang / lokasi kerja" required>
+        </div>
+        <div class="form-field">
+            <label for="site-city">Kota</label>
+            <input id="site-city" name="city" type="text" maxlength="100" placeholder="mis. Jakarta Selatan">
+        </div>
+        <div class="form-field">
+            <label for="site-tz">Timezone IANA</label>
+            <input id="site-tz" name="timezone" type="text" value="Asia/Jakarta" required>
+        </div>
+        <div class="form-check form-field-full">
+            <input id="site-ho" name="headOffice" type="checkbox">
+            <label for="site-ho">Kantor Pusat (Head Office)</label>
+        </div>
+    </form>
+</template>

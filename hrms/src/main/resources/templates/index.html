@@ -6,6 +6,8 @@
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
     <title>HRMS — Human Resource Management System</title>
+    <link rel="stylesheet" th:href="@{/css/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/vendor/bootstrap-icons/bootstrap-icons.min.css}">
     <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body class="app-shell">
@@ -21,21 +23,21 @@
     </div>
 </div>
 
-<header class="app-navbar">
+<header class="app-navbar navbar-dark">
     <div class="navbar-left">
         <button id="sidebar-toggle-btn" type="button" class="btn btn-outline btn-icon sidebar-toggle-btn"
                 aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="app-sidebar">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <line x1="3" y1="12" x2="21" y2="12"></line>
-                <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
+            <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+
+        <button id="sidebar-collapse-btn" type="button" class="btn btn-outline btn-icon sidebar-collapse-btn"
+                aria-label="Ciutkan atau perluas sidebar" aria-pressed="false" title="Ciutkan / Perluas Sidebar">
+            <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
         </button>
 
         <div id="navbar-app-info" class="navbar-app-info">
             <span id="navbar-app-title" class="navbar-app-title">HRIS Back-Office</span>
-            <span id="navbar-app-version" class="badge badge-info" hidden></span>
+            <span id="navbar-app-version" class="badge navbar-version-badge" hidden></span>
         </div>
     </div>
 
@@ -74,6 +76,7 @@
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
     <aside id="app-sidebar" class="app-sidebar" aria-label="Navigasi utama">
         <div class="sidebar-top">
+            <div class="sidebar-nav-label">Navigasi</div>
             <div class="sidebar-search-wrap">
                 <svg class="sidebar-search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none"
                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -84,7 +87,7 @@
                 <input id="sidebar-search-input" class="sidebar-search-input" type="search"
                        placeholder="Cari menu..." aria-label="Cari menu" autocomplete="off">
             </div>
-            <button id="sidebar-dashboard-btn" type="button" class="sidebar-link" data-menu-id="dashboard">
+            <button id="sidebar-dashboard-btn" type="button" class="sidebar-link" data-menu-id="dashboard" title="Dashboard">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="3" width="7" height="7" rx="1"></rect>
@@ -99,8 +102,8 @@
         <nav id="sidebar-nav" class="sidebar-nav"></nav>
 
         <div class="sidebar-footer">
-            <form th:action="@{/logout}" method="post">
-                <button type="submit" class="sidebar-link sidebar-logout-btn">
+            <form id="sidebar-logout-form" th:action="@{/logout}" method="post">
+                <button type="submit" class="sidebar-link sidebar-logout-btn" title="Logout">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
                          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
@@ -113,14 +116,24 @@
         </div>
     </aside>
 
-    <main id="app-content" class="app-content" tabindex="-1">
-        <section class="empty-state">
-            <p class="text-muted">Memuat Dashboard...</p>
-        </section>
-    </main>
+    <div class="app-main-column">
+        <main id="app-content" class="app-content" tabindex="-1">
+            <section class="menu-section" aria-busy="true" aria-label="Memuat halaman">
+                <div class="widget-grid">
+                    <article class="widget-card"><div class="widget-skeleton"><div class="skeleton-block skeleton-line-sm"></div><div class="skeleton-block skeleton-line-lg"></div><div class="skeleton-block skeleton-line-md"></div></div></article>
+                    <article class="widget-card"><div class="widget-skeleton"><div class="skeleton-block skeleton-line-sm"></div><div class="skeleton-block skeleton-line-lg"></div><div class="skeleton-block skeleton-line-md"></div></div></article>
+                    <article class="widget-card"><div class="widget-skeleton"><div class="skeleton-block skeleton-line-sm"></div><div class="skeleton-block skeleton-line-lg"></div><div class="skeleton-block skeleton-line-md"></div></div></article>
+                </div>
+            </section>
+        </main>
+        <footer class="app-footer">
+            <span>HRIS Back-Office</span>
+        </footer>
+    </div>
 </div>
 
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
+<script th:src="@{/js/vendor/bootstrap/bootstrap.bundle.min.js}"></script>
 <script type="module" th:src="@{/js/core/theme.js}"></script>
 <script type="module" th:src="@{/js/core/app.js}"></script>
 </body>

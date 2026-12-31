@@ -168,6 +168,18 @@ public class LeaveService {
         });
     }
 
+    /**
+     * Mengajukan permohonan cuti/izin dengan penguncian baris karyawan, validasi matriks kompatibilitas ({@code P-04}),
+     * deteksi {@code BACKDATE}, dan reservasi saldo ({@code SELECT ... FOR UPDATE}) termasuk dukungan {@code ADVANCE_LEAVE}.
+     *
+     * @param actor          pengguna yang mengajukan cuti
+     * @param req            data pengajuan cuti dan daftar approver berurutan (1–3 level)
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ip             IP klien
+     * @param ua             User-Agent klien
+     * @return data {@link LeaveRequestRow} yang terbentuk
+     * @throws ConflictException jika periode terkunci, bentrok jadwal matriks {@code P-04}, atau saldo tidak mencukupi
+     */
     public LeaveRequestRow submitLeaveRequest(
             HrisSessionPrincipal actor, SubmitLeaveRequest req, UUID idempotencyKey, String ip, String ua
     ) {
@@ -191,6 +203,7 @@ public class LeaveService {
                     req.employmentId() + "|" + req.leaveTypeId() + "|" + kind + "|" + req.startDate() + "|" + req.endDate(),
                     IdempotencyScope.ATTENDANCE_WORKFLOW,
                     () -> {
+                        // Kunci baris employment & cek lock periode sebelum reservasi saldo (anti-race condition)
                         repository.lockEmploymentForLeave(actor.tenantId(), req.employmentId());
                         if (periodLockChecker.isDateLocked(actor.tenantId(), null, req.startDate())) {
                             throw new ConflictException("PERIOD_LOCKED", "Pengajuan pada periode LOCKED/CLOSED ditolak.");
@@ -199,6 +212,7 @@ public class LeaveService {
                         LeaveTypeRow lt = repository.findLeaveTypeById(actor.tenantId(), req.leaveTypeId())
                                 .orElseThrow(() -> new ResourceNotFoundException("Jenis cuti tidak ditemukan."));
 
+                        // Validasi matriks kompatibilitas P-04 terhadap pengajuan aktif di rentang tanggal yang sama
                         List<LeaveRequestRow> overlapping = repository.findOverlappingActiveRequests(
                                 actor.tenantId(), req.employmentId(), req.startDate(), req.endDate()
                         );
@@ -206,6 +220,7 @@ public class LeaveService {
 
                         Instant now = Instant.now(clock);
                         LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();
+                        // Pengajuan mundur (BACKDATE) ditandai untuk perhatian khusus approver
                         boolean isBackdate = req.startDate().isBefore(today);
 
                         boolean isAdvance = false;
@@ -260,6 +275,19 @@ public class LeaveService {
         });
     }
 
+    /**
+     * Memproses aksi approval ({@code APPROVE}, {@code REQUEST_REVISION}, {@code REJECT}) oleh approver asli,
+     * penerima delegasi aktif (non-transitif), atau {@code HR_ADMIN} pada langkah yang sudah {@code OVERDUE}.
+     *
+     * @param actor          pengguna yang memproses approval
+     * @param leaveRequestId ID pengajuan cuti
+     * @param req            aksi dan alasan (wajib untuk {@code REQUEST_REVISION} &amp; {@code REJECT})
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ip             IP klien
+     * @param ua             User-Agent klien
+     * @return data {@link LeaveRequestRow} terbaru
+     * @throws AccessDeniedException jika aktor bukan approver, delegate aktif, atau HR pada step {@code OVERDUE}
+     */
     public LeaveRequestRow processApproval(
             HrisSessionPrincipal actor, long leaveRequestId, ApprovalActionRequest req,
             UUID idempotencyKey, String ip, String ua
@@ -431,6 +459,18 @@ public class LeaveService {
         });
     }
 
+    /**
+     * Mendaftarkan delegasi approval non-transitif dengan validasi anti self-delegation,
+     * anti circular delegation, dan penolakan delegate yang tidak aktif/sedang proses exit.
+     *
+     * @param actor          pengguna yang membuat delegasi
+     * @param req            data delegator, delegate, jenis request, dan rentang tanggal
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ip             IP klien
+     * @param ua             User-Agent klien
+     * @return ID delegasi yang tersimpan
+     * @throws ConflictException jika delegate tidak aktif/sedang exit atau membentuk circular delegation
+     */
     public long createDelegation(
             HrisSessionPrincipal actor, CreateDelegationRequest req, UUID idempotencyKey, String ip, String ua
     ) {

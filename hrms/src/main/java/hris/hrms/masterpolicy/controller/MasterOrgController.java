@@ -48,11 +48,11 @@ public class MasterOrgController {
     }
 
     @GetMapping("/companies/{id}")
-    public CompanyRow getCompany(
+    public CompanyDetailResponse getCompany(
             @AuthenticationPrincipal HrisSessionPrincipal actor,
             @PathVariable("id") long id
     ) {
-        return orgService.getCompany(actor, id);
+        return orgService.getCompanyDetail(actor, id);
     }
 
     @PostMapping("/companies")
@@ -203,6 +203,18 @@ public class MasterOrgController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(orgService.createOrgUnit(actor, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent")));
+    }
+
+    @PostMapping("/org-units/{id}/deactivate")
+    public ResponseEntity<Void> deactivateOrgUnit(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("id") long id,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody DeactivateRequest request,
+            HttpServletRequest http
+    ) {
+        orgService.deactivateOrgUnit(actor, id, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent"));
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/job-positions")

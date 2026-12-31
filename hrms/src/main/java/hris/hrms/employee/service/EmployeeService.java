@@ -462,6 +462,211 @@ public class EmployeeService {
         });
     }
 
+    // --- Allowed Site & Allowed Company (V8) ---
+
+    public List<AllowedSiteRow> listAllowedSites(HrisSessionPrincipal actor, long employmentId) {
+        requireFullReadAccess(actor);
+        return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            repository.findEmploymentById(actor.tenantId(), employmentId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Employment tidak ditemukan."));
+            return repository.listAllowedSites(actor.tenantId(), employmentId);
+        });
+    }
+
+    /**
+     * Menambahkan relasi {@code employment_allowed_site} untuk mengizinkan absensi multi-site di luar site utama.
+     *
+     * @param actor          pengguna {@code HR_ADMIN} / {@code SYSTEM_ADMIN}
+     * @param employmentId   ID employment karyawan
+     * @param req            site target beserta rentang berlaku ({@code validFrom}..{@code validTo})
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ip             IP klien
+     * @param ua             User-Agent klien
+     * @return baris {@link AllowedSiteRow} yang tersimpan
+     */
+    public AllowedSiteRow addAllowedSite(
+            HrisSessionPrincipal actor,
+            long employmentId,
+            UpsertAllowedSiteRequest req,
+            UUID idempotencyKey,
+            String ip,
+            String ua
+    ) {
+        requireHrOrSysAdmin(actor);
+        if (req.validTo() != null && req.validTo().isBefore(req.validFrom())) {
+            throw new IllegalArgumentException("validTo tidak boleh lebih kecil dari validFrom.");
+        }
+        return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            IdempotencyService.IdempotencyResult res = idempotencyService.execute(
+                    idempotencyKey,
+                    "POST /api/v1/employees/" + employmentId + "/allowed-sites",
+                    req.siteId() + "|" + req.validFrom() + "|" + req.validTo(),
+                    IdempotencyScope.MASTER_MUTATION,
+                    () -> {
+                        EmploymentRow emp = repository.findEmploymentById(actor.tenantId(), employmentId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Employment tidak ditemukan."));
+                        repository.findActiveSiteCompanyId(actor.tenantId(), req.siteId())
+                                .orElseThrow(() -> new ResourceNotFoundException("Site aktif tidak ditemukan pada tenant ini."));
+                        long id = repository.insertAllowedSite(
+                                actor.tenantId(), employmentId, req.siteId(), req.validFrom(), req.validTo(),
+                                actor.userId(), Instant.now(clock)
+                        );
+                        AllowedSiteRow created = repository.findAllowedSiteById(actor.tenantId(), employmentId, id).orElseThrow();
+                        recordAudit(actor, emp.employerCompanyId(), "CREATE", "employment_allowed_site", String.valueOf(id),
+                                null, Map.of("employmentId", employmentId, "siteId", req.siteId(), "validFrom", req.validFrom().toString()),
+                                null, ip, ua);
+                        return new IdempotencyService.IdempotencyResult(201, objectMapper.writeValueAsString(created), false);
+                    }
+            );
+            return objectMapper.readValue(res.responseBodyJson(), AllowedSiteRow.class);
+        });
+    }
+
+    /**
+     * Menonaktifkan relasi {@code employment_allowed_site} dengan kebijakan {@code NON_AKTIF} ({@code is_active = false}),
+     * tanpa {@code HARD_DELETE} demi menjaga integritas jejak absensi dan audit.
+     *
+     * @param actor          pengguna {@code HR_ADMIN} / {@code SYSTEM_ADMIN}
+     * @param employmentId   ID employment karyawan
+     * @param allowedSiteId  ID relasi allowed site
+     * @param req            alasan penonaktifan
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ip             IP klien
+     * @param ua             User-Agent klien
+     */
+    public void deactivateAllowedSite(
+            HrisSessionPrincipal actor,
+            long employmentId,
+            long allowedSiteId,
+            DeactivateAllowedRelationRequest req,
+            UUID idempotencyKey,
+            String ip,
+            String ua
+    ) {
+        requireHrOrSysAdmin(actor);
+        tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            idempotencyService.execute(
+                    idempotencyKey,
+                    "POST /api/v1/employees/" + employmentId + "/allowed-sites/" + allowedSiteId + "/deactivate",
+                    req.reason().trim(),
+                    IdempotencyScope.MASTER_MUTATION,
+                    () -> {
+                        EmploymentRow emp = repository.findEmploymentById(actor.tenantId(), employmentId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Employment tidak ditemukan."));
+                        AllowedSiteRow before = repository.findAllowedSiteById(actor.tenantId(), employmentId, allowedSiteId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Allowed site tidak ditemukan."));
+                        repository.deactivateAllowedSite(actor.tenantId(), employmentId, allowedSiteId, actor.userId(), Instant.now(clock));
+                        recordAudit(actor, emp.employerCompanyId(), "NON_AKTIF", "employment_allowed_site", String.valueOf(allowedSiteId),
+                                Map.of("isActive", before.active()), Map.of("isActive", false), req.reason().trim(), ip, ua);
+                        return new IdempotencyService.IdempotencyResult(204, "{}", false);
+                    }
+            );
+            return null;
+        });
+    }
+
+    public List<AllowedCompanyRow> listAllowedCompanies(HrisSessionPrincipal actor, long employmentId) {
+        requireFullReadAccess(actor);
+        return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            repository.findEmploymentById(actor.tenantId(), employmentId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Employment tidak ditemukan."));
+            return repository.listAllowedCompanies(actor.tenantId(), employmentId);
+        });
+    }
+
+    /**
+     * Menambahkan relasi {@code employment_allowed_company} agar karyawan dapat mengakses konteks multi-perusahaan.
+     *
+     * @param actor          pengguna {@code HR_ADMIN} / {@code SYSTEM_ADMIN}
+     * @param employmentId   ID employment karyawan
+     * @param req            company target beserta rentang berlaku ({@code validFrom}..{@code validTo})
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ip             IP klien
+     * @param ua             User-Agent klien
+     * @return baris {@link AllowedCompanyRow} yang tersimpan
+     */
+    public AllowedCompanyRow addAllowedCompany(
+            HrisSessionPrincipal actor,
+            long employmentId,
+            UpsertAllowedCompanyRequest req,
+            UUID idempotencyKey,
+            String ip,
+            String ua
+    ) {
+        requireHrOrSysAdmin(actor);
+        if (req.validTo() != null && req.validTo().isBefore(req.validFrom())) {
+            throw new IllegalArgumentException("validTo tidak boleh lebih kecil dari validFrom.");
+        }
+        return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            IdempotencyService.IdempotencyResult res = idempotencyService.execute(
+                    idempotencyKey,
+                    "POST /api/v1/employees/" + employmentId + "/allowed-companies",
+                    req.companyId() + "|" + req.validFrom() + "|" + req.validTo(),
+                    IdempotencyScope.MASTER_MUTATION,
+                    () -> {
+                        EmploymentRow emp = repository.findEmploymentById(actor.tenantId(), employmentId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Employment tidak ditemukan."));
+                        if (!repository.isActiveCompanyInTenant(actor.tenantId(), req.companyId())) {
+                            throw new ResourceNotFoundException("Company aktif tidak ditemukan pada tenant ini.");
+                        }
+                        long id = repository.insertAllowedCompany(
+                                actor.tenantId(), employmentId, req.companyId(), req.validFrom(), req.validTo(),
+                                actor.userId(), Instant.now(clock)
+                        );
+                        AllowedCompanyRow created = repository.findAllowedCompanyById(actor.tenantId(), employmentId, id).orElseThrow();
+                        recordAudit(actor, emp.employerCompanyId(), "CREATE", "employment_allowed_company", String.valueOf(id),
+                                null, Map.of("employmentId", employmentId, "companyId", req.companyId(), "validFrom", req.validFrom().toString()),
+                                null, ip, ua);
+                        return new IdempotencyService.IdempotencyResult(201, objectMapper.writeValueAsString(created), false);
+                    }
+            );
+            return objectMapper.readValue(res.responseBodyJson(), AllowedCompanyRow.class);
+        });
+    }
+
+    /**
+     * Menonaktifkan relasi {@code employment_allowed_company} dengan kebijakan {@code NON_AKTIF} ({@code is_active = false}),
+     * tanpa {@code HARD_DELETE}.
+     *
+     * @param actor            pengguna {@code HR_ADMIN} / {@code SYSTEM_ADMIN}
+     * @param employmentId     ID employment karyawan
+     * @param allowedCompanyId ID relasi allowed company
+     * @param req              alasan penonaktifan
+     * @param idempotencyKey   kunci idempotensi mutasi
+     * @param ip               IP klien
+     * @param ua               User-Agent klien
+     */
+    public void deactivateAllowedCompany(
+            HrisSessionPrincipal actor,
+            long employmentId,
+            long allowedCompanyId,
+            DeactivateAllowedRelationRequest req,
+            UUID idempotencyKey,
+            String ip,
+            String ua
+    ) {
+        requireHrOrSysAdmin(actor);
+        tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            idempotencyService.execute(
+                    idempotencyKey,
+                    "POST /api/v1/employees/" + employmentId + "/allowed-companies/" + allowedCompanyId + "/deactivate",
+                    req.reason().trim(),
+                    IdempotencyScope.MASTER_MUTATION,
+                    () -> {
+                        EmploymentRow emp = repository.findEmploymentById(actor.tenantId(), employmentId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Employment tidak ditemukan."));
+                        AllowedCompanyRow before = repository.findAllowedCompanyById(actor.tenantId(), employmentId, allowedCompanyId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Allowed company tidak ditemukan."));
+                        repository.deactivateAllowedCompany(actor.tenantId(), employmentId, allowedCompanyId, actor.userId(), Instant.now(clock));
+                        recordAudit(actor, emp.employerCompanyId(), "NON_AKTIF", "employment_allowed_company", String.valueOf(allowedCompanyId),
+                                Map.of("isActive", before.active()), Map.of("isActive", false), req.reason().trim(), ip, ua);
+                        return new IdempotencyService.IdempotencyResult(204, "{}", false);
+                    }
+            );
+            return null;
+        });
+    }
+
     private EmployeeDetailResponse loadDetailInternal(long tenantId, long employmentId) {
         EmploymentRow emp = repository.findEmploymentById(tenantId, employmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Employment tidak ditemukan."));

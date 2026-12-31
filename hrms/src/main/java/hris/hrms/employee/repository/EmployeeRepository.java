@@ -427,6 +427,174 @@ public class EmployeeRepository {
         );
     }
 
+    // --- Allowed Site & Allowed Company (V8) ---
+
+    public Optional<Long> findActiveSiteCompanyId(long tenantId, long siteId) {
+        return jdbcTemplate.query(
+                """
+                SELECT s.company_id
+                FROM hrms.site s
+                JOIN hrms.company c ON c.id = s.company_id AND c.tenant_id = s.tenant_id
+                WHERE s.tenant_id = ? AND s.id = ? AND s.is_active = true AND c.is_active = true
+                """,
+                (rs, rowNum) -> rs.getLong("company_id"),
+                tenantId, siteId
+        ).stream().findFirst();
+    }
+
+    public boolean isActiveCompanyInTenant(long tenantId, long companyId) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM hrms.company WHERE tenant_id = ? AND id = ? AND is_active = true)",
+                Boolean.class, tenantId, companyId
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public List<hris.hrms.employee.dto.EmployeeDtos.AllowedSiteRow> listAllowedSites(long tenantId, long employmentId) {
+        return jdbcTemplate.query(
+                """
+                SELECT id, tenant_id, employment_id, site_id, valid_from, valid_to, is_active
+                FROM hrms.employment_allowed_site
+                WHERE tenant_id = ? AND employment_id = ?
+                ORDER BY is_active DESC, valid_from DESC, id DESC
+                """,
+                (rs, rowNum) -> new hris.hrms.employee.dto.EmployeeDtos.AllowedSiteRow(
+                        rs.getLong("id"), rs.getLong("tenant_id"), rs.getLong("employment_id"),
+                        rs.getLong("site_id"), rs.getDate("valid_from").toLocalDate(),
+                        rs.getDate("valid_to") != null ? rs.getDate("valid_to").toLocalDate() : null,
+                        rs.getBoolean("is_active")
+                ),
+                tenantId, employmentId
+        );
+    }
+
+    public Optional<hris.hrms.employee.dto.EmployeeDtos.AllowedSiteRow> findAllowedSiteById(long tenantId, long employmentId, long id) {
+        return jdbcTemplate.query(
+                """
+                SELECT id, tenant_id, employment_id, site_id, valid_from, valid_to, is_active
+                FROM hrms.employment_allowed_site
+                WHERE tenant_id = ? AND employment_id = ? AND id = ?
+                """,
+                (rs, rowNum) -> new hris.hrms.employee.dto.EmployeeDtos.AllowedSiteRow(
+                        rs.getLong("id"), rs.getLong("tenant_id"), rs.getLong("employment_id"),
+                        rs.getLong("site_id"), rs.getDate("valid_from").toLocalDate(),
+                        rs.getDate("valid_to") != null ? rs.getDate("valid_to").toLocalDate() : null,
+                        rs.getBoolean("is_active")
+                ),
+                tenantId, employmentId, id
+        ).stream().findFirst();
+    }
+
+    public long insertAllowedSite(long tenantId, long employmentId, long siteId, LocalDate validFrom, LocalDate validTo, long actorId, Instant now) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                """
+                INSERT INTO hrms.employment_allowed_site
+                    (tenant_id, employment_id, site_id, valid_from, valid_to, is_active, created_at, created_by, updated_at, updated_by)
+                VALUES (?, ?, ?, ?, ?, true, ?, ?, ?, ?)
+                RETURNING id
+                """,
+                Long.class,
+                tenantId, employmentId, siteId, Date.valueOf(validFrom),
+                validTo != null ? Date.valueOf(validTo) : null,
+                Timestamp.from(now), actorId, Timestamp.from(now), actorId
+        ));
+    }
+
+    public int deactivateAllowedSite(long tenantId, long employmentId, long id, long actorId, Instant now) {
+        return jdbcTemplate.update(
+                """
+                UPDATE hrms.employment_allowed_site
+                SET is_active = false, updated_at = ?, updated_by = ?
+                WHERE tenant_id = ? AND employment_id = ? AND id = ? AND is_active = true
+                """,
+                Timestamp.from(now), actorId, tenantId, employmentId, id
+        );
+    }
+
+    public List<hris.hrms.employee.dto.EmployeeDtos.AllowedCompanyRow> listAllowedCompanies(long tenantId, long employmentId) {
+        return jdbcTemplate.query(
+                """
+                SELECT id, tenant_id, employment_id, company_id, valid_from, valid_to, is_active
+                FROM hrms.employment_allowed_company
+                WHERE tenant_id = ? AND employment_id = ?
+                ORDER BY is_active DESC, valid_from DESC, id DESC
+                """,
+                (rs, rowNum) -> new hris.hrms.employee.dto.EmployeeDtos.AllowedCompanyRow(
+                        rs.getLong("id"), rs.getLong("tenant_id"), rs.getLong("employment_id"),
+                        rs.getLong("company_id"), rs.getDate("valid_from").toLocalDate(),
+                        rs.getDate("valid_to") != null ? rs.getDate("valid_to").toLocalDate() : null,
+                        rs.getBoolean("is_active")
+                ),
+                tenantId, employmentId
+        );
+    }
+
+    public Optional<hris.hrms.employee.dto.EmployeeDtos.AllowedCompanyRow> findAllowedCompanyById(long tenantId, long employmentId, long id) {
+        return jdbcTemplate.query(
+                """
+                SELECT id, tenant_id, employment_id, company_id, valid_from, valid_to, is_active
+                FROM hrms.employment_allowed_company
+                WHERE tenant_id = ? AND employment_id = ? AND id = ?
+                """,
+                (rs, rowNum) -> new hris.hrms.employee.dto.EmployeeDtos.AllowedCompanyRow(
+                        rs.getLong("id"), rs.getLong("tenant_id"), rs.getLong("employment_id"),
+                        rs.getLong("company_id"), rs.getDate("valid_from").toLocalDate(),
+                        rs.getDate("valid_to") != null ? rs.getDate("valid_to").toLocalDate() : null,
+                        rs.getBoolean("is_active")
+                ),
+                tenantId, employmentId, id
+        ).stream().findFirst();
+    }
+
+    public long insertAllowedCompany(long tenantId, long employmentId, long companyId, LocalDate validFrom, LocalDate validTo, long actorId, Instant now) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                """
+                INSERT INTO hrms.employment_allowed_company
+                    (tenant_id, employment_id, company_id, valid_from, valid_to, is_active, created_at, created_by, updated_at, updated_by)
+                VALUES (?, ?, ?, ?, ?, true, ?, ?, ?, ?)
+                RETURNING id
+                """,
+                Long.class,
+                tenantId, employmentId, companyId, Date.valueOf(validFrom),
+                validTo != null ? Date.valueOf(validTo) : null,
+                Timestamp.from(now), actorId, Timestamp.from(now), actorId
+        ));
+    }
+
+    public int deactivateAllowedCompany(long tenantId, long employmentId, long id, long actorId, Instant now) {
+        return jdbcTemplate.update(
+                """
+                UPDATE hrms.employment_allowed_company
+                SET is_active = false, updated_at = ?, updated_by = ?
+                WHERE tenant_id = ? AND employment_id = ? AND id = ? AND is_active = true
+                """,
+                Timestamp.from(now), actorId, tenantId, employmentId, id
+        );
+    }
+
+    public boolean isSiteAllowedForAttendance(long tenantId, long employmentId, long siteId, LocalDate date) {
+        Boolean allowed = jdbcTemplate.queryForObject(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM hrms.assignment a
+                    WHERE a.tenant_id = ? AND a.employment_id = ? AND a.site_id = ?
+                      AND a.status IN ('ACTIVE', 'BENCH')
+                      AND a.valid_from <= ? AND (a.valid_to IS NULL OR a.valid_to >= ?)
+                    UNION ALL
+                    SELECT 1 FROM hrms.employment_allowed_site eas
+                    JOIN hrms.site s ON s.id = eas.site_id AND s.tenant_id = eas.tenant_id
+                    WHERE eas.tenant_id = ? AND eas.employment_id = ? AND eas.site_id = ?
+                      AND eas.is_active = true AND s.is_active = true
+                      AND eas.valid_from <= ? AND (eas.valid_to IS NULL OR eas.valid_to >= ?)
+                )
+                """,
+                Boolean.class,
+                tenantId, employmentId, siteId, Date.valueOf(date), Date.valueOf(date),
+                tenantId, employmentId, siteId, Date.valueOf(date), Date.valueOf(date)
+        );
+        return Boolean.TRUE.equals(allowed);
+    }
+
     public record EmployeeGridRaw(
             long employmentId, long personId, long employerCompanyId, String employeeCode,
             String fullName, String employmentStatus, String nikValue, String nikKeyVersion,

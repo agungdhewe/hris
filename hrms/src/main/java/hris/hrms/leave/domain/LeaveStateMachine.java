@@ -32,6 +32,13 @@ public final class LeaveStateMachine {
         EXPIRE_REVISION
     }
 
+    /**
+     * Memetakan kode status string dari database menjadi state sealed {@link LeaveStatus}.
+     *
+     * @param code kode status (mis. {@code DRAFT}, {@code PENDING}, {@code NEED_REVISION})
+     * @return instance {@link LeaveStatus} yang sesuai
+     * @throws IllegalArgumentException jika kode status tidak dikenali
+     */
     public static LeaveStatus fromCode(String code) {
         return switch (code) {
             case "DRAFT" -> new Draft();
@@ -45,6 +52,15 @@ public final class LeaveStateMachine {
         };
     }
 
+    /**
+     * Mengevaluasi transisi status pengajuan cuti secara exhaustif.
+     * Guardrail: status terminal ({@code REJECTED}, {@code CANCELLED}, {@code EXPIRED}) tidak dapat ditransisikan lagi.
+     *
+     * @param current status pengajuan saat ini
+     * @param trigger aksi pemicu transisi
+     * @return status baru setelah transisi valid
+     * @throws ConflictException jika transisi tidak diizinkan oleh state machine
+     */
     public static LeaveStatus transition(LeaveStatus current, Trigger trigger) {
         return switch (current) {
             case Draft d -> switch (trigger) {

@@ -30,8 +30,17 @@ public class PermanentEmployeeTaxStrategy implements Pph21CategoryStrategy {
         return TaxCategory.PERMANENT;
     }
 
+    /**
+     * Menghitung PPh 21 Pegawai Tetap: menggunakan Pasal 17 pada Desember atau masa pajak terakhir (resign/PHK),
+     * dan TER bulanan PP 58/2023 pada masa pajak Jan–Nov.
+     *
+     * @param input data bruto, metode pajak ({@code GROSS}/{@code NETT}/{@code GROSS_UP}/{@code MIX}), dan riwayat YTD
+     * @param table snapshot tarif TER, Pasal 17, dan PTKP
+     * @return hasil perhitungan PPh 21 untuk payroll run saat ini
+     */
     @Override
     public TaxCalculationResult calculate(TaxCalculationInput input, TaxTableSnapshot table) {
+        // Sesuai PP 58/2023, bulan Desember atau masa kerja berakhir wajib rekalkulasi tahunan Pasal 17
         if (input.isFinalTaxPeriod() || input.periodMonth() == 12) {
             return calculateArticle17Final(input, table);
         }
@@ -97,10 +106,15 @@ public class PermanentEmployeeTaxStrategy implements Pph21CategoryStrategy {
             totalMonthTax = totalMonthGross.multiply(ratePercent).divide(HUNDRED, 0, RoundingMode.HALF_UP);
         }
 
+        // Pembulatan 0 desimal HALF_UP sesuai standar nominal IDR; kurangi pajak yang sudah dipotong di run sebelumnya pada bulan yang sama
         BigDecimal currentTax = totalMonthTax.subtract(priorTax).max(ZERO).setScale(0, RoundingMode.HALF_UP);
         return splitByMethod(input, currentTax, grossUpAllowance, ratePercent, "TER_" + table.ptkp().terCategory());
     }
 
+    /**
+     * Rekalkulasi PPh 21 masa pajak terakhir (Desember / karyawan berhenti) menggunakan tarif progresif Pasal 17 atas PKP tahunan.
+     * Selisih terhadap total PPh 21 yang telah dipotong pada Jan–Nov menjadi pajak terutang pada masa terakhir.
+     */
     private TaxCalculationResult calculateArticle17Final(TaxCalculationInput input, TaxTableSnapshot table) {
         BigDecimal ytdPriorGross = nz(input.ytdAnnualGrossBeforeCurrent());
         BigDecimal baseCurrentGross = nz(input.currentRunTaxableGross());
@@ -125,6 +139,7 @@ public class PermanentEmployeeTaxStrategy implements Pph21CategoryStrategy {
             }
             grossUpAllowance = allowance;
         } else if (input.taxMethod() == TaxMethod.MIX && baseCurrentGross.compareTo(ZERO) > 0) {
+            // Pada mode MIX, hanya proporsi komponen gross-up terhadap total bruto yang di-gross-up sebagai tunjangan pajak
             BigDecimal grossUpPart = nz(input.currentRunTaxableGrossUpPart());
             BigDecimal shareRatio = grossUpPart.divide(baseCurrentGross, 8, RoundingMode.HALF_UP);
             BigDecimal allowance = ZERO;

@@ -1,5 +1,12 @@
 import { mountLazyDashboard } from '../core/dashboardLoader.js';
 
+/**
+ * Memuat Dashboard Karyawan (EMPLOYEE) dengan lazy widget shift, absensi, dan cuti pribadi.
+ *
+ * @param {HTMLElement} containerEl Kontainer utama <main>.
+ * @param {Document} tplDoc Dokumen template HTML dashboard.
+ * @param {object} uiContext Konteks sesi aktif.
+ */
 export async function mountDashboardEmployee(containerEl, tplDoc, uiContext) {
     await mountLazyDashboard(containerEl, tplDoc, uiContext, {
         roleLabel: 'EMPLOYEE',

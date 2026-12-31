@@ -1,4 +1,8 @@
-import { apiFetch, clearButtonBusy, setButtonBusy, showToast } from '../core/ui.js';
+/**
+ * Pengelola halaman permintaan tautan reset password (/forgot-password).
+ */
+
+import { apiFetch, clearButtonBusy, setButtonBusy, showToast, validateFormInline } from '../core/ui.js';
 
 const formEl = document.getElementById('forgot-form');
 const submitBtn = document.getElementById('forgot-submit');
@@ -6,6 +10,9 @@ const resultEl = document.getElementById('forgot-result');
 
 formEl.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!validateFormInline(formEl)) {
+        return;
+    }
     setButtonBusy(submitBtn, 'Mengirim...');
     try {
         const tenantInput = document.getElementById('forgot-tenant');
@@ -23,7 +30,7 @@ formEl.addEventListener('submit', async (event) => {
         }
         resultEl.textContent = data.message;
         resultEl.hidden = false;
-    } catch (err) {
+    } catch {
         showToast('Koneksi bermasalah. Silakan coba lagi.', 'danger');
     } finally {
         clearButtonBusy(submitBtn);

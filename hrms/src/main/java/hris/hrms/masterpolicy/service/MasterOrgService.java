@@ -11,8 +11,12 @@ import hris.hrms.config.CorrelationIdFilter;
 import hris.hrms.masterpolicy.domain.MasterPolicyModels.*;
 import hris.hrms.masterpolicy.dto.MasterPolicyDtos.*;
 import hris.hrms.masterpolicy.repository.MasterPolicyRepository;
+import hris.hrms.rbac.dto.RbacDtos.MenuAction;
+import hris.hrms.rbac.service.MenuPermissionService;
 import hris.hrms.tenancy.TenantRlsService;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -21,6 +25,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.zone.ZoneRulesException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,6 +50,7 @@ public class MasterOrgService {
     private final PeriodLockChecker periodLockChecker;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final @Nullable MenuPermissionService menuPermissionService;
 
     public MasterOrgService(
             MasterPolicyRepository repository,
@@ -54,6 +61,20 @@ public class MasterOrgService {
             ObjectMapper objectMapper,
             Clock clock
     ) {
+        this(repository, tenantRlsService, idempotencyService, auditLogService, periodLockChecker, objectMapper, clock, null);
+    }
+
+    @Autowired
+    public MasterOrgService(
+            MasterPolicyRepository repository,
+            TenantRlsService tenantRlsService,
+            IdempotencyService idempotencyService,
+            AuditLogService auditLogService,
+            PeriodLockChecker periodLockChecker,
+            ObjectMapper objectMapper,
+            Clock clock,
+            @Nullable MenuPermissionService menuPermissionService
+    ) {
         this.repository = Objects.requireNonNull(repository);
         this.tenantRlsService = Objects.requireNonNull(tenantRlsService);
         this.idempotencyService = Objects.requireNonNull(idempotencyService);
@@ -61,12 +82,13 @@ public class MasterOrgService {
         this.periodLockChecker = Objects.requireNonNull(periodLockChecker);
         this.objectMapper = Objects.requireNonNull(objectMapper);
         this.clock = Objects.requireNonNull(clock);
+        this.menuPermissionService = menuPermissionService;
     }
 
     // --- Company ---
 
     public List<CompanyRow> listCompanies(HrisSessionPrincipal actor, String sortBy, String sortDir, int page, int size) {
-        requireReadAccess(actor);
+        requireMenu(actor, "company", MenuAction.READ, () -> requireReadAccess(actor));
         int safeSize = Math.min(Math.max(size, 1), 100);
         int offset = Math.max(page, 0) * safeSize;
         return tenantRlsService.executeInTenantTransaction(
@@ -76,12 +98,22 @@ public class MasterOrgService {
     }
 
     public CompanyRow getCompany(HrisSessionPrincipal actor, long companyId) {
-        requireReadAccess(actor);
+        requireMenu(actor, "company", MenuAction.READ, () -> requireReadAccess(actor));
         return tenantRlsService.executeInTenantTransaction(
                 actor.tenantId(),
                 () -> repository.findCompanyById(actor.tenantId(), companyId)
                         .orElseThrow(() -> new ResourceNotFoundException("Company tidak ditemukan."))
         );
+    }
+
+    public CompanyDetailResponse getCompanyDetail(HrisSessionPrincipal actor, long companyId) {
+        requireMenu(actor, "company", MenuAction.READ, () -> requireReadAccess(actor));
+        return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            CompanyRow company = repository.findCompanyById(actor.tenantId(), companyId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Company tidak ditemukan."));
+            List<OrgUnitRow> flatUnits = repository.listAllOrgUnitsByCompany(actor.tenantId(), companyId);
+            return new CompanyDetailResponse(company, buildOrgTree(flatUnits));
+        });
     }
 
     public CompanyRow createCompany(
@@ -91,7 +123,7 @@ public class MasterOrgService {
             String ip,
             String ua
     ) {
-        requireSystemAdmin(actor);
+        requireMenu(actor, "company", MenuAction.CREATE, () -> requireSystemAdmin(actor));
         String type = req.companyType().trim().toUpperCase(Locale.ROOT);
         if (!ALLOWED_COMPANY_TYPES.contains(type)) {
             throw new IllegalArgumentException("Tipe company harus INTERNAL atau CLIENT.");
@@ -125,7 +157,7 @@ public class MasterOrgService {
             String ip,
             String ua
     ) {
-        requireSystemAdmin(actor);
+        requireMenu(actor, "company", MenuAction.UPDATE, () -> requireSystemAdmin(actor));
         String type = req.companyType().trim().toUpperCase(Locale.ROOT);
         if (!ALLOWED_COMPANY_TYPES.contains(type)) {
             throw new IllegalArgumentException("Tipe company harus INTERNAL atau CLIENT.");
@@ -165,7 +197,7 @@ public class MasterOrgService {
             String ip,
             String ua
     ) {
-        requireSystemAdmin(actor);
+        requireMenu(actor, "company", MenuAction.DELETE, () -> requireSystemAdmin(actor));
         tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
             idempotencyService.execute(
                     idempotencyKey,
@@ -234,7 +266,7 @@ public class MasterOrgService {
     // --- Site & UMK ---
 
     public List<SiteRow> listSites(HrisSessionPrincipal actor, Long companyId, String sortBy, String sortDir, int page, int size) {
-        requireReadAccess(actor);
+        requireMenu(actor, "site", MenuAction.READ, () -> requireReadAccess(actor));
         int safeSize = Math.min(Math.max(size, 1), 100);
         return tenantRlsService.executeInTenantTransaction(
                 actor.tenantId(),
@@ -249,7 +281,7 @@ public class MasterOrgService {
             String ip,
             String ua
     ) {
-        requireSystemOrHrAdmin(actor);
+        requireMenu(actor, "site", MenuAction.CREATE, () -> requireSystemOrHrAdmin(actor));
         validateIanaTimezone(req.timezone());
         String code = req.siteCode().trim().toUpperCase(Locale.ROOT);
 
@@ -290,7 +322,7 @@ public class MasterOrgService {
             String ip,
             String ua
     ) {
-        requireSystemOrHrAdmin(actor);
+        requireMenu(actor, "site", MenuAction.UPDATE, () -> requireSystemOrHrAdmin(actor));
         validateIanaTimezone(req.timezone());
 
         return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
@@ -334,7 +366,7 @@ public class MasterOrgService {
             String ip,
             String ua
     ) {
-        requireSystemOrHrAdmin(actor);
+        requireMenu(actor, "site", MenuAction.DELETE, () -> requireSystemOrHrAdmin(actor));
         tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
             idempotencyService.execute(
                     idempotencyKey,
@@ -412,7 +444,7 @@ public class MasterOrgService {
     // --- Org Unit & Job Position ---
 
     public List<OrgUnitRow> listOrgUnits(HrisSessionPrincipal actor, Long companyId, int page, int size) {
-        requireReadAccess(actor);
+        requireMenu(actor, "orgUnit", MenuAction.READ, () -> requireReadAccess(actor));
         int safeSize = Math.min(Math.max(size, 1), 100);
         return tenantRlsService.executeInTenantTransaction(
                 actor.tenantId(),
@@ -421,7 +453,7 @@ public class MasterOrgService {
     }
 
     public OrgUnitRow createOrgUnit(HrisSessionPrincipal actor, CreateOrgUnitRequest req, UUID idempotencyKey, String ip, String ua) {
-        requireSystemOrHrAdmin(actor);
+        requireMenu(actor, "orgUnit", MenuAction.CREATE, () -> requireSystemOrHrAdmin(actor));
         String code = req.unitCode().trim().toUpperCase(Locale.ROOT);
         return tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
             IdempotencyService.IdempotencyResult res = idempotencyService.execute(
@@ -441,6 +473,63 @@ public class MasterOrgService {
             );
             return objectMapper.readValue(res.responseBodyJson(), OrgUnitRow.class);
         });
+    }
+
+    public void deactivateOrgUnit(
+            HrisSessionPrincipal actor,
+            long orgUnitId,
+            DeactivateRequest req,
+            UUID idempotencyKey,
+            String ip,
+            String ua
+    ) {
+        requireMenu(actor, "orgUnit", MenuAction.DELETE, () -> requireSystemOrHrAdmin(actor));
+        tenantRlsService.executeInTenantTransaction(actor.tenantId(), () -> {
+            idempotencyService.execute(
+                    idempotencyKey,
+                    "POST /api/v1/master/org-units/" + orgUnitId + "/deactivate",
+                    req.reason().trim(),
+                    IdempotencyScope.MASTER_MUTATION,
+                    () -> {
+                        OrgUnitRow before = repository.findOrgUnitById(actor.tenantId(), orgUnitId)
+                                .orElseThrow(() -> new ResourceNotFoundException("OrgUnit tidak ditemukan."));
+                        repository.deactivateOrgUnit(actor.tenantId(), orgUnitId, actor.userId(), Instant.now(clock));
+                        recordAudit(actor, before.companyId(), "NON_AKTIF", "org_unit", String.valueOf(orgUnitId),
+                                Map.of("isActive", before.active()), Map.of("isActive", false), req.reason().trim(), ip, ua);
+                        return new IdempotencyService.IdempotencyResult(204, "{}", false);
+                    }
+            );
+            return null;
+        });
+    }
+
+    private static List<OrgUnitNode> buildOrgTree(List<OrgUnitRow> flatUnits) {
+        Map<Long, List<OrgUnitRow>> byParent = new LinkedHashMap<>();
+        List<OrgUnitRow> roots = new ArrayList<>();
+        Map<Long, OrgUnitRow> byId = new LinkedHashMap<>();
+        for (OrgUnitRow u : flatUnits) {
+            byId.put(u.id(), u);
+        }
+        for (OrgUnitRow u : flatUnits) {
+            if (u.parentUnitId() == null || !byId.containsKey(u.parentUnitId())) {
+                roots.add(u);
+            } else {
+                byParent.computeIfAbsent(u.parentUnitId(), k -> new ArrayList<>()).add(u);
+            }
+        }
+        List<OrgUnitNode> result = new ArrayList<>();
+        for (OrgUnitRow root : roots) {
+            result.add(toOrgNode(root, byParent));
+        }
+        return result;
+    }
+
+    private static OrgUnitNode toOrgNode(OrgUnitRow row, Map<Long, List<OrgUnitRow>> byParent) {
+        List<OrgUnitNode> children = new ArrayList<>();
+        for (OrgUnitRow child : byParent.getOrDefault(row.id(), List.of())) {
+            children.add(toOrgNode(child, byParent));
+        }
+        return new OrgUnitNode(row.id(), row.parentUnitId(), row.unitCode(), row.name(), row.active(), List.copyOf(children));
     }
 
     public List<JobPositionRow> listJobPositions(HrisSessionPrincipal actor, Long companyId, int page, int size) {
@@ -485,6 +574,14 @@ public class MasterOrgService {
             ZoneId.of(timezone.trim());
         } catch (ZoneRulesException ex) {
             throw new IllegalArgumentException("Timezone IANA tidak valid: " + timezone);
+        }
+    }
+
+    private void requireMenu(HrisSessionPrincipal actor, String menuCode, MenuAction action, Runnable fallback) {
+        if (menuPermissionService != null) {
+            menuPermissionService.require(actor, menuCode, action);
+        } else {
+            fallback.run();
         }
     }
 

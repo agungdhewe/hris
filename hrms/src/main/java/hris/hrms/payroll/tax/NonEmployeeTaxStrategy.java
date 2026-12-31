@@ -24,9 +24,17 @@ public class NonEmployeeTaxStrategy implements Pph21CategoryStrategy {
         return TaxCategory.NON_EMPLOYEE;
     }
 
+    /**
+     * Menghitung PPh 21 Bukan Pegawai dengan DPP 50% dari penghasilan bruto dan tarif progresif Pasal 17.
+     *
+     * @param input data penghasilan bruto dan metode pajak
+     * @param table snapshot bracket Pasal 17 dari database
+     * @return hasil kalkulasi PPh 21 Bukan Pegawai
+     */
     @Override
     public TaxCalculationResult calculate(TaxCalculationInput input, TaxTableSnapshot table) {
         BigDecimal gross = input.currentRunTaxableGross() != null ? input.currentRunTaxableGross() : BigDecimal.ZERO;
+        // Sesuai aturan PPh 21 Bukan Pegawai, Dasar Pengenaan Pajak (DPP) adalah 50% dari bruto
         BigDecimal dpp = gross.multiply(HALF).setScale(0, RoundingMode.HALF_UP);
         BigDecimal tax = PermanentEmployeeTaxStrategy.computeProgressiveArticle17(table.article17Brackets(), dpp);
         BigDecimal rate = gross.compareTo(BigDecimal.ZERO) > 0

@@ -374,6 +374,29 @@ public class MasterPolicyRepository {
         );
     }
 
+    public List<OrgUnitRow> listAllOrgUnitsByCompany(long tenantId, long companyId) {
+        return jdbcTemplate.query(
+                "SELECT id, tenant_id, company_id, parent_unit_id, unit_code, name, is_active, version FROM hrms.org_unit WHERE tenant_id = ? AND company_id = ? ORDER BY id ASC",
+                (rs, rowNum) -> new OrgUnitRow(rs.getLong("id"), rs.getLong("tenant_id"), rs.getLong("company_id"), (Long) rs.getObject("parent_unit_id"), rs.getString("unit_code"), rs.getString("name"), rs.getBoolean("is_active"), rs.getInt("version")),
+                tenantId, companyId
+        );
+    }
+
+    public Optional<OrgUnitRow> findOrgUnitById(long tenantId, long id) {
+        return jdbcTemplate.query(
+                "SELECT id, tenant_id, company_id, parent_unit_id, unit_code, name, is_active, version FROM hrms.org_unit WHERE tenant_id = ? AND id = ?",
+                (rs, rowNum) -> new OrgUnitRow(rs.getLong("id"), rs.getLong("tenant_id"), rs.getLong("company_id"), (Long) rs.getObject("parent_unit_id"), rs.getString("unit_code"), rs.getString("name"), rs.getBoolean("is_active"), rs.getInt("version")),
+                tenantId, id
+        ).stream().findFirst();
+    }
+
+    public int deactivateOrgUnit(long tenantId, long id, long actorId, Instant now) {
+        return jdbcTemplate.update(
+                "UPDATE hrms.org_unit SET is_active = false, updated_at = ?, updated_by = ?, version = version + 1 WHERE tenant_id = ? AND id = ? AND is_active = true",
+                Timestamp.from(now), actorId, tenantId, id
+        );
+    }
+
     public long insertJobPosition(long tenantId, long companyId, String code, String name, String gradeCode, long actorId, Instant now) {
         return Objects.requireNonNull(jdbcTemplate.queryForObject(
                 """
@@ -842,28 +865,54 @@ public class MasterPolicyRepository {
 
         List<hris.hrms.masterpolicy.dto.MasterPolicyDtos.CompanySummary> scoped = jdbcTemplate.query("""
                 SELECT DISTINCT c.id, c.company_code, c.name
-                FROM hrms.role_assignment ra
-                JOIN hrms.company c ON c.id = ra.scope_company_id AND c.tenant_id = ra.tenant_id
-                WHERE ra.tenant_id = ? AND ra.user_account_id = ? AND ra.is_active = true
-                  AND ra.scope_company_id IS NOT NULL AND c.is_active = true
+                FROM (
+                    SELECT ra.scope_company_id AS company_id
+                    FROM hrms.role_assignment ra
+                    WHERE ra.tenant_id = ? AND ra.user_account_id = ? AND ra.is_active = true
+                      AND ra.scope_company_id IS NOT NULL
+                    UNION
+                    SELECT eac.company_id
+                    FROM hrms.user_account ua
+                    JOIN hrms.employment e ON e.person_id = ua.person_id AND e.tenant_id = ua.tenant_id AND e.employment_status IN ('ACTIVE', 'BENCH')
+                    JOIN hrms.employment_allowed_company eac ON eac.employment_id = e.id AND eac.tenant_id = e.tenant_id
+                    WHERE ua.tenant_id = ? AND ua.id = ?
+                      AND eac.is_active = true
+                      AND eac.valid_from <= CURRENT_DATE
+                      AND (eac.valid_to IS NULL OR eac.valid_to >= CURRENT_DATE)
+                ) allowed
+                JOIN hrms.company c ON c.id = allowed.company_id AND c.tenant_id = ?
+                WHERE c.is_active = true
                 ORDER BY c.id ASC
                 """, (rs, i) -> new hris.hrms.masterpolicy.dto.MasterPolicyDtos.CompanySummary(
                 rs.getLong("id"), rs.getString("company_code"), rs.getString("name")
-        ), tenantId, userId);
+        ), tenantId, userId, tenantId, userId, tenantId);
         if (!scoped.isEmpty()) {
             return scoped;
         }
 
-        // OWN / DIRECT_REPORTS fallback: company dari employment/assignment aktif milik user
+        // OWN / DIRECT_REPORTS fallback: company utama + employment_allowed_company aktif milik user
         return jdbcTemplate.query("""
                 SELECT DISTINCT c.id, c.company_code, c.name
-                FROM hrms.user_account ua
-                JOIN hrms.employment e ON e.person_id = ua.person_id AND e.tenant_id = ua.tenant_id AND e.employment_status IN ('ACTIVE', 'BENCH')
-                JOIN hrms.company c ON c.id = e.employer_company_id AND c.tenant_id = e.tenant_id AND c.is_active = true
-                WHERE ua.tenant_id = ? AND ua.id = ?
+                FROM (
+                    SELECT e.employer_company_id AS company_id
+                    FROM hrms.user_account ua
+                    JOIN hrms.employment e ON e.person_id = ua.person_id AND e.tenant_id = ua.tenant_id AND e.employment_status IN ('ACTIVE', 'BENCH')
+                    WHERE ua.tenant_id = ? AND ua.id = ?
+                    UNION
+                    SELECT eac.company_id
+                    FROM hrms.user_account ua
+                    JOIN hrms.employment e ON e.person_id = ua.person_id AND e.tenant_id = ua.tenant_id AND e.employment_status IN ('ACTIVE', 'BENCH')
+                    JOIN hrms.employment_allowed_company eac ON eac.employment_id = e.id AND eac.tenant_id = e.tenant_id
+                    WHERE ua.tenant_id = ? AND ua.id = ?
+                      AND eac.is_active = true
+                      AND eac.valid_from <= CURRENT_DATE
+                      AND (eac.valid_to IS NULL OR eac.valid_to >= CURRENT_DATE)
+                ) allowed
+                JOIN hrms.company c ON c.id = allowed.company_id AND c.tenant_id = ?
+                WHERE c.is_active = true
                 ORDER BY c.id ASC
                 """, (rs, i) -> new hris.hrms.masterpolicy.dto.MasterPolicyDtos.CompanySummary(
                 rs.getLong("id"), rs.getString("company_code"), rs.getString("name")
-        ), tenantId, userId);
+        ), tenantId, userId, tenantId, userId, tenantId);
     }
 }

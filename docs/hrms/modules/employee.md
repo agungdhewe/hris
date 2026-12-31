@@ -3,7 +3,7 @@
 - **Status**: Draft (Siap Review)
 - **Versi Cakupan**: v1 (Gelombang 1 — Fondasi)
 - **Pemilik Bisnis**: HR Admin (`[TBD / PERLU DISKUSI]` penamaan jabatan resmi)
-- **Tanggal Pembaruan**: 2026-12-30
+- **Tanggal Pembaruan**: 2026-12-31
 
 ---
 
@@ -14,7 +14,8 @@ Mengelola seluruh data induk karyawan dengan pemisahan **3 lapis** (`person` →
 ### In-Scope (v1)
 - Data **`person`** (identitas pribadi, NIK, NPWP, kontak, alamat, kontak darurat, foto profil).
 - Data **`employment`** (hubungan kerja resmi dengan `employer_company_id`, `employee_code`, status kerja/kontrak, tanggal masuk/akhir, `pay_group_id`, status PTKP & kategori pajak `P-22`, rekening bank payroll `C-02`).
-- Data **`assignment`** (penempatan kerja aktif pada `work_company_id` & `site_id`, unit, jabatan, atasan langsung, status `BENCH` untuk *outsourcing* — `H-06`).
+- Relasi tambahan **`employment_allowed_site`** (1 employee punya 1 site utama `assignment.site_id`, plus *allowed sites* bisa `> 1` untuk keperluan absensi) dan **`employment_allowed_company`** (1 perusahaan utama `employment.employer_company_id`, plus *allowed companies* bila diperlukan).
+- Data **`assignment`** (penempatan kerja aktif pada `work_company_id` & `site_id`, 1 `unit_id` struktur organisasi, jabatan, atasan langsung, status `BENCH` untuk *outsourcing* — `H-06`).
 - Akun **`user_account`** & *mapping* ke `person` (dipisahkan agar konsultan payroll, auditor, dan `CLIENT_SUPERVISOR` dapat login tanpa wajib menjadi karyawan payroll).
 - Dokumen sensitif karyawan (KTP, KK, NPWP, kontrak, foto profil, dll.) di **RustFS** dengan *streaming proxy* terotorisasi (`P-19`, `H-07`).
 - Alur ***Rehire*** (mantan karyawan bergabung kembali menggunakan `person` lama + `employment` baru — `H-06`).
@@ -70,6 +71,8 @@ Mengelola seluruh data induk karyawan dengan pemisahan **3 lapis** (`person` →
   - `person`, `person_emergency_contact`, `person_document`
   - `employment`, `employment_bank_account`
   - `assignment` (`valid_from`, `valid_to`, `is_primary`, `status`: `ACTIVE`/`BENCH`/`ENDED`)
+  - `employment_allowed_site` (multi-site absensi tambahan ber-`valid_from`/`valid_to`)
+  - `employment_allowed_company` (multi-perusahaan tambahan ber-`valid_from`/`valid_to`)
 - **Field sensitif / PII**: `nik_*`, `npwp_*`, `bank_account_number_*` (dukungan enkripsi kolom runtime `P-19`), serta `no_kk`, `bpjs_kes_no`, `bpjs_tk_no`, telepon/alamat pribadi (wajib masking UI/log; cakupan enkripsi tambahan `[TBD / PERLU DISKUSI]`).
 - **Dokumen terkait (RustFS)**: foto profil (`doc_category = 'PROFILE_PHOTO'`), KTP, KK, NPWP, kontrak kerja, ijazah/sertifikat, lampiran lainnya.
   - **Data sample foto (`dev` only)**: tersedia koleksi sample `shared-db/pic/<employee_id>.jpg` (`1.jpg`–`153.jpg`). Saat seeding environment `dev`, foto tersebut diunggah ke **bucket privat RustFS** (tetap memakai object key **UUID acak + prefix `tenant_id`**, `scan_status = 'CLEAN'`, bukan diserve langsung dari filesystem `shared-db/pic/`) dan ditautkan sebagai `person_document` kategori `PROFILE_PHOTO` melalui *streaming proxy* terotorisasi (`P-19`, `H-07`).

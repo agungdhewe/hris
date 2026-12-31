@@ -1,10 +1,31 @@
-import {
-    apiFetch, clearButtonBusy, closeTopModal, confirmAction, createSearchableCombobox,
-    pushModal, renderPagination, setButtonBusy, showToast
-} from '../core/ui.js';
-import { applyBadge, formatMaskedNik, getInitials } from '../core/format.js';
-import { renderList } from '../core/template.js';
+/**
+ * Modul Manajemen Karyawan menggunakan lifecycle dialog terpusat (crudDialog.js).
+ * Mendukung 3-layer employee (person-employment-assignment), transisi mulus Dialog View <-> Dialog Edit
+ * (pembaruan penempatan efektif), unmask PII ter-audit, undangan user, tampilan operasional CLIENT_SUPERVISOR,
+ * serta pengelolaan Allowed Sites dan Allowed Companies.
+ */
 
+import {
+    apiFetch, clearButtonBusy, confirmAction, createSearchableCombobox,
+    promptReasonDialog, renderPagination, setButtonBusy, setFieldError, showToast
+} from '../core/ui.js';
+import { openCrudFlow } from '../core/crudDialog.js';
+import { applyBadge, formatMaskedNik, getInitials } from '../core/format.js';
+import { renderGridState, renderList } from '../core/template.js';
+
+const FULL_READ_ROLES = new Set(['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER', 'AUDITOR']);
+
+function todayIsoDate() {
+    return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Merender avatar karyawan (foto profil terotorisasi jika tersedia, atau inisial nama sebagai fallback).
+ *
+ * @param {HTMLElement|null} avatarEl Elemen wadah avatar.
+ * @param {string} fullName Nama lengkap karyawan.
+ * @param {number|null} [photoDocId=null] ID dokumen foto profil di RustFS (opsional).
+ */
 function renderAvatar(avatarEl, fullName, photoDocId = null) {
     if (!avatarEl) {
         return;
@@ -25,13 +46,40 @@ function renderAvatar(avatarEl, fullName, photoDocId = null) {
     }
 }
 
+/**
+ * Memuat modul Manajemen Karyawan.
+ *
+ * @param {HTMLElement} containerEl Kontainer utama <main>.
+ * @param {Document} tplDoc Dokumen template HTML menu employee.
+ * @param {object} uiContext Konteks sesi aktif termasuk menuPermissions & roles.
+ */
 export async function mountEmployee(containerEl, tplDoc, uiContext) {
     const pageTpl = tplDoc.querySelector('template[data-tpl="page"]');
     const rowTpl = tplDoc.querySelector('template[data-tpl="row"]');
-    const detailTpl = tplDoc.querySelector('template[data-tpl="detail-modal"]');
-    const createTpl = tplDoc.querySelector('template[data-tpl="create-modal"]');
+    const viewBodyTpl = tplDoc.querySelector('template[data-tpl="view-body"]');
+    const createFormTpl = tplDoc.querySelector('template[data-tpl="create-form"]');
+    const editAssignmentTpl = tplDoc.querySelector('template[data-tpl="edit-assignment-form"]');
+
+    const roles = Array.isArray(uiContext?.roles) ? uiContext.roles : [];
+    const isSupervisorOnly = roles.includes('CLIENT_SUPERVISOR') && !roles.some((r) => FULL_READ_ROLES.has(r));
+    const perms = uiContext?.menuPermissions?.employee || {
+        canRead: true,
+        canCreate: !isSupervisorOnly,
+        canUpdate: !isSupervisorOnly,
+        canDelete: !isSupervisorOnly
+    };
 
     containerEl.replaceChildren(pageTpl.content.cloneNode(true));
+
+    const newEmployeeBtn = containerEl.querySelector('[data-action="new-employee"]');
+    const exportCsvBtn = containerEl.querySelector('[data-action="export-csv"]');
+    if (newEmployeeBtn) {
+        newEmployeeBtn.hidden = isSupervisorOnly || perms.canCreate === false;
+    }
+    if (exportCsvBtn) {
+        exportCsvBtn.hidden = isSupervisorOnly;
+    }
+
     const tbody = containerEl.querySelector('[data-slot="rows"]');
     const filterForm = containerEl.querySelector('[data-slot="filter-panel"]');
     const filterCountEl = containerEl.querySelector('[data-slot="filter-count"]');
@@ -46,18 +94,47 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
         const activeCount = (queryVal ? 1 : 0) + (statusVal ? 1 : 0);
         filterCountEl.textContent = String(activeCount);
         filterCountEl.className = `badge ${activeCount > 0 ? 'badge-info' : 'badge-neutral'}`;
-        return { queryVal: queryVal.toLowerCase(), statusVal };
+        return { queryVal: queryVal.toLowerCase(), statusVal, activeCount };
+    }
+
+    function resetFilters() {
+        filterForm.reset();
+        page = 0;
+        loadGrid();
     }
 
     async function loadGrid() {
-        const { queryVal, statusVal } = updateFilterBadge();
-        const resp = await apiFetch(`/api/v1/employees?page=${page}&size=${size}`);
+        const { queryVal, statusVal, activeCount } = updateFilterBadge();
+        renderGridState(tbody, {
+            title: 'Memuat data karyawan...',
+            description: 'Mohon tunggu sebentar.'
+        });
+
+        const endpoint = isSupervisorOnly
+            ? `/api/v1/employees/supervisor-view?page=${page}&size=${size}`
+            : `/api/v1/employees?page=${page}&size=${size}${uiContext?.activeCompanyId ? `&employerCompanyId=${uiContext.activeCompanyId}` : ''}`;
+
+        const resp = await apiFetch(endpoint);
         if (!resp.ok) {
+            renderGridState(tbody, {
+                title: 'Gagal memuat daftar karyawan',
+                description: 'Periksa koneksi jaringan atau coba muat ulang.',
+                actionLabel: 'Coba Lagi',
+                onAction: loadGrid
+            });
             showToast('Gagal memuat daftar karyawan.', 'danger');
             return;
         }
+
         const rawItems = await resp.json();
-        const items = rawItems.filter((item) => {
+        const normalized = rawItems.map((item) => ({
+            ...item,
+            employmentStatus: item.employmentStatus || item.assignmentStatus || 'ACTIVE',
+            nikMaskedFormatted: isSupervisorOnly ? 'Terbatas (Operasional)' : formatMaskedNik(item.nikMasked),
+            accountStatus: isSupervisorOnly ? '-' : (item.hasUserAccount ? 'AKTIF' : 'BELUM ADA')
+        }));
+
+        const items = normalized.filter((item) => {
             const matchQuery = !queryVal
                 || String(item.employeeCode || '').toLowerCase().includes(queryVal)
                 || String(item.fullName || '').toLowerCase().includes(queryVal);
@@ -65,20 +142,29 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
             return matchQuery && matchStatus;
         });
 
-        renderList(tbody, rowTpl, items, (item) => ({
-            ...item,
-            nikMaskedFormatted: formatMaskedNik(item.nikMasked),
-            accountStatus: item.hasUserAccount ? 'AKTIF' : 'BELUM ADA'
-        }));
+        renderList(tbody, rowTpl, items, (item) => item, {
+            emptyTitle: activeCount > 0 ? 'Tidak ada karyawan yang cocok' : 'Belum ada data karyawan',
+            emptyMessage: activeCount > 0
+                ? 'Ubah kata kunci pencarian atau reset filter untuk melihat seluruh daftar.'
+                : 'Tambahkan karyawan baru untuk memulai pengelolaan SDM.',
+            actionLabel: activeCount > 0 ? 'Reset Filter' : undefined,
+            onAction: activeCount > 0 ? resetFilters : undefined
+        });
 
         if (items.length > 0) {
             tbody.querySelectorAll('tr').forEach((tr, idx) => {
                 const item = items[idx];
                 renderAvatar(tr.querySelector('[data-slot="avatar"]'), item.fullName);
-                tr.querySelector('[data-action="view"]').addEventListener('click', (e) => {
-                    e.preventDefault();
-                    openDetail(item.employmentId);
-                });
+                const viewLink = tr.querySelector('[data-action="view"]');
+                if (isSupervisorOnly) {
+                    viewLink.removeAttribute('href');
+                    viewLink.classList.remove('grid-view-link');
+                } else {
+                    viewLink.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        openDetail(item.employmentId);
+                    });
+                }
             });
         }
 
@@ -99,103 +185,463 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
     }
 
     async function openDetail(employmentId) {
-        const resp = await apiFetch(`/api/v1/employees/${employmentId}`);
-        if (!resp.ok) {
-            showToast('Gagal memuat detail karyawan.', 'danger');
-            return;
-        }
-        const detail = await resp.json();
-        const frag = detailTpl.content.cloneNode(true);
-        const backdrop = frag.querySelector('.modal-backdrop');
+        let currentDetail = null;
+        let companies = [];
+        let sites = [];
 
-        renderAvatar(frag.querySelector('[data-slot="detail-avatar"]'), detail.fullName);
-        frag.querySelector('[data-field="fullName"]').textContent = detail.fullName;
-        frag.querySelector('[data-field="employeeCode"]').textContent = detail.employeeCode;
-
-        const statusBadge = frag.querySelector('[data-field="employmentStatus"]');
-        statusBadge.textContent = detail.employmentStatus;
-        applyBadge(statusBadge, detail.employmentStatus);
-
-        frag.querySelector('[data-slot="nik-val"]').textContent = formatMaskedNik(detail.nikMasked);
-        frag.querySelector('[data-slot="tax-info"]').textContent = `${detail.ptkpStatus || '-'} / ${detail.taxMethod}`;
-        frag.querySelector('[data-slot="email-val"]').textContent = detail.personalEmail || '-';
-
-        // Muat foto profil lewat streaming proxy terotorisasi jika tersedia
-        apiFetch(`/api/v1/employees/${detail.personId}/documents`)
-            .then((docResp) => (docResp.ok ? docResp.json() : []))
-            .then((docs) => {
-                const photo = Array.isArray(docs)
-                    ? docs.find((d) => d.docCategory === 'PROFILE_PHOTO' || d.docCategory === 'PHOTO')
-                    : null;
-                if (photo) {
-                    renderAvatar(backdrop.querySelector('[data-slot="detail-avatar"]'), detail.fullName, photo.id);
+        await openCrudFlow({
+            initialMode: 'view',
+            onRefreshGrid: loadGrid,
+            buildView: async ({ switchToEdit, closeToGrid }) => {
+                const [detailResp, compResp, siteResp] = await Promise.all([
+                    apiFetch(`/api/v1/employees/${employmentId}`),
+                    apiFetch('/api/v1/master/companies?page=0&size=100'),
+                    apiFetch('/api/v1/master/sites?page=0&size=100')
+                ]);
+                if (!detailResp.ok) {
+                    showToast('Gagal memuat detail karyawan.', 'danger');
+                    throw new Error('Gagal memuat detail karyawan.');
                 }
-            })
-            .catch(() => {
-                // Abaikan jika gagal; fallback inisial tetap tampil
-            });
+                currentDetail = await detailResp.json();
+                companies = compResp.ok ? await compResp.json() : [];
+                sites = siteResp.ok ? await siteResp.json() : [];
 
-        const unmaskBtn = frag.querySelector('[data-action="unmask-nik"]');
-        unmaskBtn.addEventListener('click', async () => {
-            setButtonBusy(unmaskBtn, 'Membuka...');
-            try {
-                const r = await apiFetch(`/api/v1/employees/${employmentId}/unmask?field=nik`, { method: 'POST' });
-                if (r.ok) {
-                    const data = await r.json();
-                    backdrop.querySelector('[data-slot="nik-val"]').textContent = data.value;
-                }
-            } finally {
-                clearButtonBusy(unmaskBtn);
-            }
-        });
+                const frag = viewBodyTpl.content.cloneNode(true);
+                const bodyEl = frag.querySelector('.stack-panel');
 
-        const viewFooter = frag.querySelector('[data-slot="view-footer"]');
-        const inviteBtn = frag.querySelector('[data-action="invite-user"]');
-        if (!detail.hasUserAccount && detail.personalEmail) {
-            viewFooter.hidden = false;
-            inviteBtn.hidden = false;
-            inviteBtn.addEventListener('click', async () => {
-                const ok = await confirmAction({
-                    title: 'Undang Pengguna?',
-                    message: `Kirim undangan aktivasi akun ke ${detail.personalEmail}?`
-                });
-                if (!ok) return;
-                setButtonBusy(inviteBtn, 'Mengirim...');
-                try {
-                    const invResp = await apiFetch('/api/v1/admin/invitations', {
-                        method: 'POST',
-                        idempotencyKey: crypto.randomUUID(),
-                        body: JSON.stringify({
-                            personId: detail.personId,
-                            email: detail.personalEmail,
-                            roleCode: 'EMPLOYEE',
-                            scopeType: 'OWN',
-                            scopeCompanyId: detail.employerCompanyId
-                        })
-                    });
-                    if (invResp.ok) {
-                        showToast('Undangan berhasil dikirim.', 'info');
-                        inviteBtn.hidden = true;
-                        viewFooter.hidden = true;
-                        await loadGrid();
-                    } else {
-                        const err = await invResp.json();
-                        showToast(err.message || 'Gagal mengirim undangan.', 'danger');
+                const avatarEl = frag.querySelector('[data-slot="detail-avatar"]');
+                renderAvatar(avatarEl, currentDetail.fullName);
+                frag.querySelector('[data-field="fullName"]').textContent = currentDetail.fullName;
+                frag.querySelector('[data-field="employeeCode"]').textContent = currentDetail.employeeCode;
+
+                const statusBadge = frag.querySelector('[data-field="employmentStatus"]');
+                statusBadge.textContent = currentDetail.employmentStatus;
+                applyBadge(statusBadge, currentDetail.employmentStatus);
+                frag.querySelector('[data-slot="emp-type-val"]').textContent = currentDetail.employmentType || '-';
+
+                const nikValEl = frag.querySelector('[data-slot="nik-val"]');
+                nikValEl.textContent = formatMaskedNik(currentDetail.nikMasked);
+                frag.querySelector('[data-slot="tax-info"]').textContent =
+                    `${currentDetail.ptkpStatus || '-'} / ${currentDetail.taxMethod || '-'}`;
+                frag.querySelector('[data-slot="email-val"]').textContent = currentDetail.personalEmail || '-';
+
+                apiFetch(`/api/v1/employees/${currentDetail.personId}/documents`)
+                    .then((docResp) => (docResp.ok ? docResp.json() : []))
+                    .then((docs) => {
+                        const photo = Array.isArray(docs)
+                            ? docs.find((d) => d.docCategory === 'PROFILE_PHOTO' || d.docCategory === 'PHOTO')
+                            : null;
+                        if (photo) {
+                            renderAvatar(avatarEl, currentDetail.fullName, photo.id);
+                        }
+                    })
+                    .catch(() => {});
+
+                const unmaskBtn = frag.querySelector('[data-action="unmask-nik"]');
+                unmaskBtn.addEventListener('click', async () => {
+                    setButtonBusy(unmaskBtn, 'Membuka...');
+                    try {
+                        const r = await apiFetch(`/api/v1/employees/${employmentId}/unmask?field=nik`, { method: 'POST' });
+                        if (r.ok) {
+                            const data = await r.json();
+                            nikValEl.textContent = data.value;
+                            unmaskBtn.hidden = true;
+                        } else {
+                            showToast('Anda tidak memiliki wewenang membuka masking NIK.', 'danger');
+                        }
+                    } finally {
+                        clearButtonBusy(unmaskBtn);
                     }
-                } finally {
-                    clearButtonBusy(inviteBtn);
-                }
-            });
-        }
+                });
 
-        frag.querySelector('[data-action="close-x"]').addEventListener('click', () => closeTopModal());
-        backdrop.addEventListener('click', (e) => {
-            if (e.target === backdrop) {
-                closeTopModal();
+                const siteMap = new Map(sites.map((s) => [s.id, s]));
+                const compMap = new Map(companies.map((c) => [c.id, c]));
+                const primaryComp = compMap.get(currentDetail.employerCompanyId);
+                const primarySite = siteMap.get(currentDetail.siteId);
+
+                frag.querySelector('[data-slot="primary-company-val"]').textContent = primaryComp
+                    ? `${primaryComp.companyCode} — ${primaryComp.name}`
+                    : `#${currentDetail.employerCompanyId}`;
+                frag.querySelector('[data-slot="primary-site-val"]').textContent = primarySite
+                    ? `${primarySite.siteCode} — ${primarySite.name}`
+                    : (currentDetail.siteId ? `#${currentDetail.siteId}` : '-');
+
+                const allowedSitesChips = frag.querySelector('[data-slot="allowed-sites-chips"]');
+                const allowedSiteAddRow = frag.querySelector('[data-slot="allowed-site-add"]');
+                const allowedSiteComboEl = frag.querySelector('[data-slot="allowed-site-combo"]');
+                const allowedCompaniesChips = frag.querySelector('[data-slot="allowed-companies-chips"]');
+                const allowedCompanyAddRow = frag.querySelector('[data-slot="allowed-company-add"]');
+                const allowedCompanyComboEl = frag.querySelector('[data-slot="allowed-company-combo"]');
+
+                function renderScopeChips(container, list, labelFn, onRemove) {
+                    container.replaceChildren();
+                    const activeRows = Array.isArray(list) ? list.filter((r) => r.active !== false) : [];
+                    if (activeRows.length === 0) {
+                        const span = document.createElement('span');
+                        span.className = 'text-muted';
+                        span.textContent = 'Tidak ada cakupan tambahan.';
+                        container.appendChild(span);
+                        return;
+                    }
+                    for (const item of activeRows) {
+                        const chip = document.createElement('span');
+                        chip.className = 'scope-chip';
+                        const lbl = labelFn(item);
+                        const txt = document.createElement('span');
+                        txt.textContent = lbl;
+                        chip.appendChild(txt);
+
+                        if (perms.canUpdate !== false && onRemove) {
+                            const rm = document.createElement('button');
+                            rm.type = 'button';
+                            rm.className = 'chip-remove-btn';
+                            rm.setAttribute('aria-label', `Nonaktifkan ${lbl}`);
+                            rm.title = `Nonaktifkan ${lbl}`;
+                            rm.textContent = '×';
+                            rm.addEventListener('click', () => onRemove(item, lbl));
+                            chip.appendChild(rm);
+                        }
+                        container.appendChild(chip);
+                    }
+                }
+
+                async function loadAllowedScopes() {
+                    const [asResp, acResp] = await Promise.all([
+                        apiFetch(`/api/v1/employees/${employmentId}/allowed-sites`),
+                        apiFetch(`/api/v1/employees/${employmentId}/allowed-companies`)
+                    ]);
+                    if (asResp.ok) {
+                        const rows = await asResp.json();
+                        renderScopeChips(
+                            allowedSitesChips,
+                            rows,
+                            (r) => {
+                                const s = siteMap.get(r.siteId);
+                                return s ? `${s.siteCode} — ${s.name}` : `Site #${r.siteId}`;
+                            },
+                            async (r, labelText) => {
+                                const reason = await promptReasonDialog({
+                                    title: 'Nonaktifkan Allowed Site?',
+                                    message: `Cabut izin absensi karyawan pada ${labelText}.`,
+                                    confirmText: 'Nonaktifkan',
+                                    variant: 'danger'
+                                });
+                                if (!reason) return;
+                                const del = await apiFetch(`/api/v1/employees/${employmentId}/allowed-sites/${r.id}/deactivate`, {
+                                    method: 'POST',
+                                    idempotencyKey: crypto.randomUUID(),
+                                    body: JSON.stringify({ reason })
+                                });
+                                if (del.ok) {
+                                    showToast('Allowed site dinonaktifkan.', 'info');
+                                    await loadAllowedScopes();
+                                } else {
+                                    const err = await del.json().catch(() => ({}));
+                                    showToast(err.message || 'Gagal menonaktifkan allowed site.', 'danger');
+                                }
+                            }
+                        );
+                        if (perms.canUpdate !== false) {
+                            allowedSiteAddRow.hidden = false;
+                        }
+                    } else {
+                        renderScopeChips(allowedSitesChips, [], () => '');
+                    }
+
+                    if (acResp.ok) {
+                        const rows = await acResp.json();
+                        renderScopeChips(
+                            allowedCompaniesChips,
+                            rows,
+                            (r) => {
+                                const c = compMap.get(r.companyId);
+                                return c ? `${c.companyCode} — ${c.name}` : `Company #${r.companyId}`;
+                            },
+                            async (r, labelText) => {
+                                const reason = await promptReasonDialog({
+                                    title: 'Nonaktifkan Allowed Company?',
+                                    message: `Cabut akses multi-perusahaan untuk ${labelText}.`,
+                                    confirmText: 'Nonaktifkan',
+                                    variant: 'danger'
+                                });
+                                if (!reason) return;
+                                const del = await apiFetch(`/api/v1/employees/${employmentId}/allowed-companies/${r.id}/deactivate`, {
+                                    method: 'POST',
+                                    idempotencyKey: crypto.randomUUID(),
+                                    body: JSON.stringify({ reason })
+                                });
+                                if (del.ok) {
+                                    showToast('Allowed company dinonaktifkan.', 'info');
+                                    await loadAllowedScopes();
+                                } else {
+                                    const err = await del.json().catch(() => ({}));
+                                    showToast(err.message || 'Gagal menonaktifkan allowed company.', 'danger');
+                                }
+                            }
+                        );
+                        if (perms.canUpdate !== false) {
+                            allowedCompanyAddRow.hidden = false;
+                        }
+                    } else {
+                        renderScopeChips(allowedCompaniesChips, [], () => '');
+                    }
+                }
+
+                let pickedAllowedSiteId = null;
+                const siteComboApi = createSearchableCombobox(allowedSiteComboEl, {
+                    options: sites.map((s) => ({
+                        value: s.id,
+                        name: s.name,
+                        code: s.siteCode,
+                        active: s.active !== false
+                    })),
+                    placeholder: '-- Pilih Site Absensi --',
+                    unitLabel: 'site',
+                    onSelect: (opt) => { pickedAllowedSiteId = opt ? Number(opt.value) : null; }
+                });
+                const addSiteBtn = frag.querySelector('[data-action="add-allowed-site"]');
+                addSiteBtn.addEventListener('click', async () => {
+                    if (!pickedAllowedSiteId) {
+                        setFieldError(allowedSiteComboEl, 'Pilih site terlebih dahulu.');
+                        siteComboApi.input.focus();
+                        return;
+                    }
+                    setButtonBusy(addSiteBtn, 'Menambah...');
+                    try {
+                        const addResp = await apiFetch(`/api/v1/employees/${employmentId}/allowed-sites`, {
+                            method: 'POST',
+                            idempotencyKey: crypto.randomUUID(),
+                            body: JSON.stringify({
+                                siteId: pickedAllowedSiteId,
+                                validFrom: todayIsoDate()
+                            })
+                        });
+                        if (addResp.ok) {
+                            pickedAllowedSiteId = null;
+                            siteComboApi.setValue(null);
+                            showToast('Allowed site ditambahkan.', 'success');
+                            await loadAllowedScopes();
+                        } else {
+                            const err = await addResp.json().catch(() => ({}));
+                            showToast(err.message || 'Gagal menambah allowed site.', 'danger');
+                        }
+                    } finally {
+                        clearButtonBusy(addSiteBtn);
+                    }
+                });
+
+                let pickedAllowedCompanyId = null;
+                const compComboApi = createSearchableCombobox(allowedCompanyComboEl, {
+                    options: companies.map((c) => ({
+                        value: c.id,
+                        name: c.name,
+                        code: c.companyCode,
+                        active: c.active !== false
+                    })),
+                    placeholder: '-- Pilih Perusahaan --',
+                    unitLabel: 'perusahaan',
+                    onSelect: (opt) => { pickedAllowedCompanyId = opt ? Number(opt.value) : null; }
+                });
+                const addCompBtn = frag.querySelector('[data-action="add-allowed-company"]');
+                addCompBtn.addEventListener('click', async () => {
+                    if (!pickedAllowedCompanyId) {
+                        setFieldError(allowedCompanyComboEl, 'Pilih perusahaan terlebih dahulu.');
+                        compComboApi.input.focus();
+                        return;
+                    }
+                    setButtonBusy(addCompBtn, 'Menambah...');
+                    try {
+                        const addResp = await apiFetch(`/api/v1/employees/${employmentId}/allowed-companies`, {
+                            method: 'POST',
+                            idempotencyKey: crypto.randomUUID(),
+                            body: JSON.stringify({
+                                companyId: pickedAllowedCompanyId,
+                                validFrom: todayIsoDate()
+                            })
+                        });
+                        if (addResp.ok) {
+                            pickedAllowedCompanyId = null;
+                            compComboApi.setValue(null);
+                            showToast('Allowed company ditambahkan.', 'success');
+                            await loadAllowedScopes();
+                        } else {
+                            const err = await addResp.json().catch(() => ({}));
+                            showToast(err.message || 'Gagal menambah allowed company.', 'danger');
+                        }
+                    } finally {
+                        clearButtonBusy(addCompBtn);
+                    }
+                });
+
+                await loadAllowedScopes();
+
+                const actions = [];
+                if (perms.canUpdate !== false) {
+                    actions.push({
+                        label: 'Edit Penempatan',
+                        className: 'btn btn-primary',
+                        onClick: switchToEdit
+                    });
+                }
+                if (!currentDetail.hasUserAccount && currentDetail.personalEmail) {
+                    actions.push({
+                        label: 'Invite User',
+                        className: 'btn btn-outline',
+                        onClick: async (btn, peers) => {
+                            const ok = await confirmAction({
+                                title: 'Undang Pengguna?',
+                                message: `Kirim undangan aktivasi akun ke ${currentDetail.personalEmail}?`
+                            });
+                            if (!ok) return;
+                            setButtonBusy(btn, 'Mengirim...', peers);
+                            try {
+                                const invResp = await apiFetch('/api/v1/admin/invitations', {
+                                    method: 'POST',
+                                    idempotencyKey: crypto.randomUUID(),
+                                    body: JSON.stringify({
+                                        personId: currentDetail.personId,
+                                        email: currentDetail.personalEmail,
+                                        roleCode: 'EMPLOYEE',
+                                        scopeType: 'OWN',
+                                        scopeCompanyId: currentDetail.employerCompanyId
+                                    })
+                                });
+                                if (invResp.ok) {
+                                    showToast('Undangan berhasil dikirim.', 'success');
+                                    await loadGrid();
+                                    closeToGrid();
+                                } else {
+                                    const err = await invResp.json().catch(() => ({}));
+                                    showToast(err.message || 'Gagal mengirim undangan.', 'danger');
+                                }
+                            } finally {
+                                clearButtonBusy(btn);
+                            }
+                        }
+                    });
+                }
+
+                return {
+                    title: currentDetail.fullName,
+                    subtitle: currentDetail.employeeCode,
+                    bodyEl,
+                    actions
+                };
+            },
+            buildEdit: async () => {
+                const companyIdForUnits = currentDetail.workCompanyId || currentDetail.employerCompanyId;
+                const [unitResp, posResp] = await Promise.all([
+                    apiFetch(`/api/v1/master/org-units?page=0&size=200&companyId=${companyIdForUnits}`),
+                    apiFetch(`/api/v1/master/job-positions?page=0&size=100&companyId=${companyIdForUnits}`)
+                ]);
+                const units = unitResp.ok ? await unitResp.json() : [];
+                const positions = posResp.ok ? await posResp.json() : [];
+
+                const frag = editAssignmentTpl.content.cloneNode(true);
+                const formEl = frag.querySelector('[data-form="employee-assignment"]');
+                formEl.elements.employeeCode.value = currentDetail.employeeCode;
+                formEl.elements.fullName.value = currentDetail.fullName;
+                formEl.elements.validFrom.value = todayIsoDate();
+
+                let workCompanyId = currentDetail.workCompanyId || currentDetail.employerCompanyId;
+                let siteId = currentDetail.siteId || null;
+                let unitId = currentDetail.unitId || null;
+                let positionId = currentDetail.positionId || null;
+
+                const workCompWrap = frag.querySelector('[data-slot="work-company-wrap"]');
+                const workCompCombo = frag.querySelector('[data-slot="work-company-combo"]');
+                if (companies.length <= 1) {
+                    workCompWrap.hidden = true;
+                } else {
+                    createSearchableCombobox(workCompCombo, {
+                        options: companies.map((c) => ({
+                            value: c.id,
+                            name: c.name,
+                            code: c.companyCode,
+                            active: c.active !== false
+                        })),
+                        placeholder: '-- Pilih Perusahaan Penempatan --',
+                        unitLabel: 'perusahaan',
+                        initialValue: workCompanyId,
+                        onSelect: (opt) => { workCompanyId = opt ? Number(opt.value) : null; }
+                    });
+                }
+
+                const editSiteCombo = frag.querySelector('[data-slot="edit-site-combo"]');
+                createSearchableCombobox(editSiteCombo, {
+                    options: sites.map((s) => ({
+                        value: s.id,
+                        name: s.name,
+                        code: s.siteCode,
+                        active: s.active !== false
+                    })),
+                    placeholder: '-- Pilih Lokasi Kerja (Site) --',
+                    unitLabel: 'site',
+                    initialValue: siteId,
+                    onSelect: (opt) => { siteId = opt ? Number(opt.value) : null; }
+                });
+
+                createSearchableCombobox(frag.querySelector('[data-slot="edit-unit-combo"]'), {
+                    options: units.map((u) => ({
+                        value: u.id,
+                        name: u.name,
+                        code: u.unitCode,
+                        active: u.active !== false
+                    })),
+                    placeholder: '-- Pilih Unit Organisasi (Opsional) --',
+                    unitLabel: 'unit',
+                    allowClear: true,
+                    initialValue: unitId,
+                    onSelect: (opt) => { unitId = opt ? Number(opt.value) : null; }
+                });
+
+                createSearchableCombobox(frag.querySelector('[data-slot="edit-position-combo"]'), {
+                    options: positions.map((p) => ({
+                        value: p.id,
+                        name: p.name,
+                        code: p.positionCode,
+                        active: p.active !== false
+                    })),
+                    placeholder: '-- Pilih Jabatan (Opsional) --',
+                    unitLabel: 'jabatan',
+                    allowClear: true,
+                    initialValue: positionId,
+                    onSelect: (opt) => { positionId = opt ? Number(opt.value) : null; }
+                });
+
+                return {
+                    title: 'Edit Penempatan Karyawan',
+                    subtitle: currentDetail.employeeCode,
+                    formEl,
+                    validate: ({ setError }) => {
+                        if (!siteId) {
+                            setError(editSiteCombo, 'Pilih lokasi kerja (site) penempatan.');
+                        }
+                    },
+                    onSave: async (form) => {
+                        const resp = await apiFetch(`/api/v1/employees/${employmentId}/assignments`, {
+                            method: 'POST',
+                            idempotencyKey: crypto.randomUUID(),
+                            body: JSON.stringify({
+                                workCompanyId,
+                                siteId,
+                                unitId,
+                                positionId,
+                                validFrom: form.elements.validFrom.value,
+                                validTo: form.elements.validTo.value || null
+                            })
+                        });
+                        if (!resp.ok) {
+                            const err = await resp.json().catch(() => ({}));
+                            const error = new Error(err.message || 'Gagal memperbarui penempatan karyawan.');
+                            error.fieldErrors = err.field_errors;
+                            throw error;
+                        }
+                        showToast('Penempatan karyawan berhasil diperbarui.', 'success');
+                    }
+                };
             }
         });
-        document.body.appendChild(backdrop);
-        pushModal(backdrop);
     }
 
     containerEl.querySelector('[data-action="toggle-filter"]').addEventListener('click', () => {
@@ -208,121 +654,137 @@ export async function mountEmployee(containerEl, tplDoc, uiContext) {
         loadGrid();
     });
 
-    containerEl.querySelector('[data-action="reset-filter"]').addEventListener('click', () => {
-        filterForm.reset();
-        page = 0;
-        loadGrid();
-    });
+    containerEl.querySelector('[data-action="reset-filter"]').addEventListener('click', resetFilters);
 
-    containerEl.querySelector('[data-action="export-csv"]').addEventListener('click', () => {
-        window.location.assign('/api/v1/employees/export/csv');
-    });
-
-    containerEl.querySelector('[data-action="new-employee"]').addEventListener('click', async () => {
-        const [compResp, siteResp, pgResp] = await Promise.all([
-            apiFetch('/api/v1/master/companies?page=0&size=50'),
-            apiFetch('/api/v1/master/sites?page=0&size=50'),
-            apiFetch('/api/v1/master/pay-groups?page=0&size=50')
-        ]);
-        const companies = compResp.ok ? await compResp.json() : [];
-        const sites = siteResp.ok ? await siteResp.json() : [];
-        const payGroups = pgResp.ok ? await pgResp.json() : [];
-
-        const frag = createTpl.content.cloneNode(true);
-        const backdrop = frag.querySelector('.modal-backdrop');
-        const form = frag.querySelector('[data-form="employee"]');
-        const saveBtn = frag.querySelector('[data-action="save"]');
-
-        let companyId = companies.length === 1 ? companies[0].id : null;
-        let siteId = sites.length === 1 ? sites[0].id : null;
-        let payGroupId = payGroups.length === 1 ? payGroups[0].id : null;
-
-        if (uiContext && !uiContext.showCompanyPicker && companies.length === 1) {
-            frag.querySelector('[data-slot="company-wrap"]').hidden = true;
-        } else {
-            createSearchableCombobox(frag.querySelector('[data-slot="company-combo"]'), {
-                options: companies.map((c) => ({ value: c.id, label: `${c.companyCode} — ${c.name}` })),
-                placeholder: 'Cari perusahaan...',
-                onSelect: (opt) => { companyId = Number(opt.value); }
-            });
-        }
-
-        if (uiContext && !uiContext.showSitePicker && sites.length === 1) {
-            frag.querySelector('[data-slot="site-wrap"]').hidden = true;
-        } else {
-            createSearchableCombobox(frag.querySelector('[data-slot="site-combo"]'), {
-                options: sites.map((s) => ({ value: s.id, label: `${s.siteCode} — ${s.name}` })),
-                placeholder: 'Cari site...',
-                onSelect: (opt) => { siteId = Number(opt.value); }
-            });
-        }
-
-        createSearchableCombobox(frag.querySelector('[data-slot="paygroup-combo"]'), {
-            options: payGroups.map((p) => ({ value: p.id, label: `${p.payGroupCode} — ${p.name}` })),
-            placeholder: 'Cari pay group...',
-            onSelect: (opt) => { payGroupId = Number(opt.value); }
+    if (exportCsvBtn) {
+        exportCsvBtn.addEventListener('click', () => {
+            const companyQuery = uiContext?.activeCompanyId ? `?employerCompanyId=${uiContext.activeCompanyId}` : '';
+            window.location.assign(`/api/v1/employees/export/csv${companyQuery}`);
         });
+    }
 
-        let dirty = false;
-        form.addEventListener('input', () => { dirty = true; });
+    if (newEmployeeBtn) {
+        newEmployeeBtn.addEventListener('click', async () => {
+            const [compResp, siteResp, pgResp] = await Promise.all([
+                apiFetch('/api/v1/master/companies?page=0&size=50'),
+                apiFetch('/api/v1/master/sites?page=0&size=50'),
+                apiFetch('/api/v1/master/pay-groups?page=0&size=50')
+            ]);
+            const companies = compResp.ok ? await compResp.json() : [];
+            const sites = siteResp.ok ? await siteResp.json() : [];
+            const payGroups = pgResp.ok ? await pgResp.json() : [];
 
-        const submitEmployee = async () => {
-            if (!companyId || !payGroupId) {
-                showToast('Perusahaan dan Pay Group wajib dipilih.', 'danger');
-                return;
-            }
-            setButtonBusy(saveBtn, 'Menyimpan...');
-            try {
-                const resp = await apiFetch('/api/v1/employees', {
-                    method: 'POST',
-                    idempotencyKey: crypto.randomUUID(),
-                    body: JSON.stringify({
-                        employerCompanyId: companyId,
-                        siteId,
-                        payGroupId,
-                        employeeCode: form.elements.employeeCode.value.trim(),
-                        fullName: form.elements.fullName.value.trim(),
-                        nik: form.elements.nik.value.trim(),
-                        joinDate: form.elements.joinDate.value,
-                        employmentType: 'PERMANENT',
-                        rehire: false
-                    })
-                });
-                const data = await resp.json();
-                if (!resp.ok) {
-                    showToast(data.message || 'Gagal menyimpan karyawan.', 'danger');
-                    clearButtonBusy(saveBtn);
-                    return;
+            await openCrudFlow({
+                initialMode: 'create',
+                onRefreshGrid: loadGrid,
+                buildEdit: () => {
+                    const frag = createFormTpl.content.cloneNode(true);
+                    const formEl = frag.querySelector('[data-form="employee-create"]');
+                    formEl.elements.joinDate.value = todayIsoDate();
+
+                    let companyId = uiContext?.activeCompanyId || (companies.length === 1 ? companies[0].id : null);
+                    let siteId = sites.length === 1 ? sites[0].id : null;
+                    let payGroupId = payGroups.length === 1 ? payGroups[0].id : null;
+
+                    const compWrap = frag.querySelector('[data-slot="company-wrap"]');
+                    const compComboEl = frag.querySelector('[data-slot="company-combo"]');
+                    if (companies.length <= 1) {
+                        compWrap.hidden = true;
+                    } else {
+                        createSearchableCombobox(compComboEl, {
+                            options: companies.map((c) => ({
+                                value: c.id,
+                                name: c.name,
+                                code: c.companyCode,
+                                active: c.active !== false
+                            })),
+                            placeholder: '-- Pilih Perusahaan (Employer) --',
+                            unitLabel: 'perusahaan',
+                            initialValue: companyId,
+                            onSelect: (opt) => { companyId = opt ? Number(opt.value) : null; }
+                        });
+                    }
+
+                    const siteWrap = frag.querySelector('[data-slot="site-wrap"]');
+                    const siteComboEl = frag.querySelector('[data-slot="site-combo"]');
+                    if (sites.length <= 1) {
+                        siteWrap.hidden = true;
+                    } else {
+                        createSearchableCombobox(siteComboEl, {
+                            options: sites.map((s) => ({
+                                value: s.id,
+                                name: s.name,
+                                code: s.siteCode,
+                                active: s.active !== false
+                            })),
+                            placeholder: '-- Pilih Lokasi Kerja (Site) --',
+                            unitLabel: 'site',
+                            allowClear: true,
+                            initialValue: siteId,
+                            onSelect: (opt) => { siteId = opt ? Number(opt.value) : null; }
+                        });
+                    }
+
+                    const pgComboEl = frag.querySelector('[data-slot="paygroup-combo"]');
+                    createSearchableCombobox(pgComboEl, {
+                        options: payGroups.map((p) => ({
+                            value: p.id,
+                            name: p.name,
+                            code: p.payGroupCode,
+                            active: p.active !== false
+                        })),
+                        placeholder: '-- Pilih Pay Group --',
+                        unitLabel: 'pay group',
+                        initialValue: payGroupId,
+                        onSelect: (opt) => { payGroupId = opt ? Number(opt.value) : null; }
+                    });
+
+                    return {
+                        title: 'Tambah Karyawan Baru',
+                        formEl,
+                        canDelete: false,
+                        validate: ({ setError }) => {
+                            if (!companyId && !compWrap.hidden) {
+                                setError(compComboEl, 'Perusahaan wajib dipilih.');
+                            }
+                            if (!payGroupId) {
+                                setError(pgComboEl, 'Pay Group wajib dipilih.');
+                            }
+                            const nikVal = formEl.elements.nik.value.trim();
+                            if (nikVal && !/^[0-9]{16}$/.test(nikVal)) {
+                                setError(formEl.elements.nik, 'NIK KTP harus terdiri dari 16 digit angka.');
+                            }
+                        },
+                        onSave: async (form) => {
+                            const resp = await apiFetch('/api/v1/employees', {
+                                method: 'POST',
+                                idempotencyKey: crypto.randomUUID(),
+                                body: JSON.stringify({
+                                    employerCompanyId: companyId,
+                                    siteId,
+                                    payGroupId,
+                                    employeeCode: form.elements.employeeCode.value.trim(),
+                                    fullName: form.elements.fullName.value.trim(),
+                                    nik: form.elements.nik.value.trim(),
+                                    personalEmail: form.elements.personalEmail.value.trim() || null,
+                                    joinDate: form.elements.joinDate.value,
+                                    employmentType: form.elements.employmentType.value || 'PERMANENT',
+                                    rehire: false
+                                })
+                            });
+                            const data = await resp.json().catch(() => ({}));
+                            if (!resp.ok) {
+                                const error = new Error(data.message || 'Gagal menyimpan karyawan.');
+                                error.fieldErrors = data.field_errors;
+                                throw error;
+                            }
+                            showToast('Karyawan berhasil ditambahkan.', 'success');
+                        }
+                    };
                 }
-                dirty = false;
-                await closeTopModal();
-                showToast('Karyawan berhasil ditambahkan.', 'info');
-                await loadGrid();
-            } catch (err) {
-                showToast('Koneksi bermasalah.', 'danger');
-                clearButtonBusy(saveBtn);
-            }
-        };
-
-        form.addEventListener('submit', (e) => {
-            e.preventDefault();
-            submitEmployee();
+            });
         });
-        frag.querySelector('[data-action="cancel"]').addEventListener('click', () => closeTopModal());
-        frag.querySelector('[data-action="close-x"]').addEventListener('click', () => closeTopModal());
-        backdrop.addEventListener('click', (e) => {
-            if (e.target === backdrop) {
-                closeTopModal();
-            }
-        });
-
-        document.body.appendChild(backdrop);
-        pushModal(backdrop, {
-            isDirty: () => dirty,
-            saveButton: saveBtn,
-            onSave: submitEmployee
-        });
-    });
+    }
 
     await loadGrid();
 }

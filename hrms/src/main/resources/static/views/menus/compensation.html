@@ -1,18 +1,20 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Kompensasi &amp; Komponen Gaji</h1>
+            <div>
+                <h1>Kompensasi &amp; Komponen Gaji</h1>
+                <p class="menu-subtitle">Penugasan komponen gaji pokok, tunjangan tetap/variabel &amp; potongan per karyawan</p>
+            </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">Kode</th>
-                    <th>Nama Karyawan</th>
+                    <th>Karyawan</th>
                     <th>Komponen</th>
-                    <th class="cell-center">Kategori</th>
+                    <th class="cell-center d-none d-md-table-cell">Kategori</th>
                     <th class="cell-right">Nominal (IDR)</th>
-                    <th class="cell-center">Berlaku Mulai</th>
+                    <th class="cell-center d-none d-md-table-cell">Berlaku Mulai</th>
                 </tr>
                 </thead>
                 <tbody data-slot="rows"></tbody>
@@ -23,11 +25,44 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="cell-center text-mono" data-field="employeeCode"></td>
-        <td><a href="#" class="grid-view-link" data-field="employeeName"></a></td>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="employeeCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="employeeName"></a>
+            </div>
+        </td>
         <td data-field="componentName"></td>
-        <td class="cell-center"><span class="badge" data-field="componentCategory"></span></td>
+        <td class="cell-center d-none d-md-table-cell"><span class="badge" data-field="componentCategory"></span></td>
         <td class="cell-right" data-field="amountFormatted"></td>
-        <td class="cell-center" data-field="effectiveDateFormatted"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="effectiveDateFormatted"></td>
     </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-label">Karyawan</span>
+            <span class="detail-value" data-field="employeeName"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Kode Karyawan</span>
+            <span class="detail-value text-mono" data-field="employeeCode"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Komponen Gaji</span>
+            <span class="detail-value" data-field="componentName"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Kategori</span>
+            <div><span class="badge" data-field="componentCategory"></span></div>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Nominal (IDR)</span>
+            <span class="detail-value text-mono" data-field="amountFormatted"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Berlaku Mulai</span>
+            <span class="detail-value" data-field="effectiveDateFormatted"></span>
+        </div>
+    </div>
 </template>

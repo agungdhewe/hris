@@ -1,0 +1,33 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <div>
+                <h1>Hak Akses Role &amp; Menu</h1>
+                <p class="menu-subtitle">Atur matriks izin Baca, Tambah, Ubah, Hapus, dan Approve per role secara dinamis</p>
+            </div>
+            <div class="menu-actions">
+                <button type="button" class="btn btn-primary" data-action="save-matrix">Simpan Perubahan</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="role-tabs" data-slot="role-tabs" role="tablist" aria-label="Pilih Role"></div>
+        </div>
+
+        <div class="table-wrap table-grid-scroll">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Grup / Menu</th>
+                    <th class="cell-center">Baca</th>
+                    <th class="cell-center">Tambah</th>
+                    <th class="cell-center">Ubah</th>
+                    <th class="cell-center">Hapus</th>
+                    <th class="cell-center">Approve</th>
+                </tr>
+                </thead>
+                <tbody data-slot="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>

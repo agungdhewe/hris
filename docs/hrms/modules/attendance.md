@@ -3,7 +3,7 @@
 - **Status**: Draft (Siap Review)
 - **Versi Cakupan**: v1 (Gelombang 2 — Operasional Harian)
 - **Pemilik Bisnis**: HR Admin / Operasional (`[TBD / PERLU DISKUSI]` penamaan jabatan resmi)
-- **Tanggal Pembaruan**: 2026-12-30
+- **Tanggal Pembaruan**: 2026-12-31
 
 ---
 
@@ -47,7 +47,7 @@ Mengelola pencatatan absensi mentah (`IN`, `OUT`, `BREAK_OUT`, `BREAK_IN`), vali
   - Bila melewati ***max open session threshold*** (`shift_end + out_window`), sesi lama otomatis berstatus **`MISSING_OUT`** sehingga `suggested_direction` shift berikutnya kembali **`IN`**.
   - User dapat mengganti arah secara eksplisit (dengan dialog konfirmasi di `ess`); backend menyimpan `direction`, `suggested_direction`, dan `is_direction_overridden` (+ alasan opsional/wajib sesuai `master-policy`).
 - **`BR-ATT-02` — Geofencing & Mitigasi Fake GPS**:
-  - Mode per `assignment`/`employment`: **`SINGLE_SITE`** (wajib dalam radius `site.geofence_radius_m`), **`MULTI_SITE`** (salah satu `site` yang di-assign), **`FREE`** (tanpa blokir radius, koordinat tetap dicatat bila tersedia).
+  - Mode per `assignment`/`employment`: **`SINGLE_SITE`** (wajib dalam radius `site.geofence_radius_m` site utama `assignment.site_id`), **`MULTI_SITE`** (site utama **atau** salah satu **`employment_allowed_site`** aktif dalam rentang `valid_from..valid_to`), **`FREE`** (tanpa blokir radius, koordinat tetap dicatat bila tersedia).
   - **Mitigasi berlapis di mobile web**: simpan `latitude`, `longitude`, `gps_accuracy_m`, `ip_address`, `user_agent`, `server_received_at` (UTC); tolak akurasi di luar batas *configurable* (mis. `> 100–200 m`); beri **`risk_flag`** bila terdeteksi *impossible travel* antar log `IN`/`OUT` atau *timestamp drift* ekstrem.
   - Opsi *toggle* **`require_live_selfie`** (kamera langsung, simpan privat di RustFS) per `company`/`site`/`assignment`.
 - **`BR-ATT-03` — Scan QR Dinamis (Kiosk Display)**:

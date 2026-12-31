@@ -6,6 +6,8 @@
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
     <title>Masuk — HRMS</title>
+    <link rel="stylesheet" th:href="@{/css/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/vendor/bootstrap-icons/bootstrap-icons.min.css}">
     <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body class="auth-body">
@@ -50,16 +52,15 @@
                         aria-label="Tampilkan password" title="Tampilkan password" aria-pressed="false"></button>
             </div>
         </div>
-        <div class="form-check">
-            <input id="remember-me" type="checkbox">
-            <label for="remember-me">Ingat saya</label>
+        <div class="auth-options-row">
+            <div class="form-check">
+                <input id="remember-me" type="checkbox">
+                <label for="remember-me">Ingat saya</label>
+            </div>
+            <a th:href="@{/forgot-password}">Lupa password?</a>
         </div>
         <button type="submit" class="btn btn-primary">Masuk</button>
     </form>
-
-    <p class="auth-links">
-        <a th:href="@{/forgot-password}">Lupa password?</a>
-    </p>
 </main>
 <script type="module" th:src="@{/js/core/theme.js}"></script>
 <script type="module" th:src="@{/js/auth/login.js}"></script>

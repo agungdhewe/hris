@@ -1,6 +1,7 @@
 # Matrix Menu vs Role — HRMS
 
-> Dokumen ini memetakan hak akses seluruh **15 menu HRMS** terhadap **8 role RBAC** berdasarkan implementasi backend saat ini (`Controller → Service`) dan konfigurasi sidebar di [`hrms/src/main/resources/static/js/core/app.js`](../../hrms/src/main/resources/static/js/core/app.js).
+> Dokumen ini memetakan hak akses default seluruh **18 menu HRMS** terhadap **8 role RBAC** berdasarkan implementasi backend saat ini (`Controller → Service`) serta menjadi seed awal **Dynamic Menu RBAC** (`app_menu` & `role_menu_permission`, migrasi `V8`).
+> `SYSTEM_ADMIN` dapat menyesuaikan hak akses menu (`can_read`, `can_create`, `can_update`, `can_delete`, `can_approve`) secara dinamis melalui menu **`roleAccess`**, dengan guardrail anti-lockout dan isolasi data backend tetap dikunci.
 
 ---
 
@@ -18,7 +19,13 @@
 
 ---
 
-## Matrix 15 Menu vs 8 Role
+## Matrix 18 Menu vs 8 Role
+
+### 0. Dashboard
+
+| Menu (`id`) | `module_toggle` | `SYSTEM_ADMIN` | `HR_ADMIN` | `PAYROLL_OFFICER` | `AUDITOR` | `MANAGER` | `UNIT_PIC` | `CLIENT_SUPERVISOR` | `EMPLOYEE` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Dashboard** (`dashboard`) | — | `R` (Admin) | `R` (HR) | `R` (Payroll) | `R` (Auditor) | `R` (Manager) | `R` (PIC) | `R` (Client) | `R` (Own) |
 
 ### 1. Karyawan & Siklus Hidup
 
@@ -50,9 +57,12 @@
 
 | Menu (`id`) | `module_toggle` | `SYSTEM_ADMIN` | `HR_ADMIN` | `PAYROLL_OFFICER` | `AUDITOR` | `MANAGER` | `UNIT_PIC` | `CLIENT_SUPERVISOR` | `EMPLOYEE` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Master Organisasi & Lokasi** (`masterOrg`) | `master-policy` | `CRUD+`*11* | `CRUD` | `R` | `R` | `—` | `—` | `—` | `—` |
+| **Perusahaan** (`company`) | `master-policy` | `CRUD+`*11* | `R` | `R` | `R` | `—` | `—` | `—` | `—` |
+| **Site / Lokasi Kerja** (`site`) | `master-policy` | `CRUD` | `CRUD` | `R` | `R` | `—` | `—` | `—` | `—` |
+| **Struktur Organisasi** (`orgUnit`) | `master-policy` | `CRUD` | `CRUD` | `R` | `R` | `—` | `—` | `—` | `—` |
 | **Kalender, Pay Group & Kebijakan** (`masterPolicy`) | `master-policy` | `CRUD+`*12* | `CRUD`*12* | `R/Act`*12* | `R` | `—` | `—` | `—` | `—` |
 | **Undangan Pengguna** (`userInvitations`) | `master-policy` | `CRUD+`*13* | `CRUD`*13* | `—` | `—` | `—` | `—` | `—` | `—` |
+| **Hak Akses Menu** (`roleAccess`) | — | `CRUD+`*14* | `—` | `—` | `—` | `—` | `—` | `—` | `—` |
 | **Audit Log & Versioning** (`auditLog`) | `audit-versioning` | `R` (all) | `R` (domain HR) | `R` (domain Payroll) | `R` (all) | `—` | `—` | `—` | `—` |
 
 ---
@@ -69,17 +79,18 @@
 - `*8` **`attendance`**: konfigurasi aturan lokasi/perangkat QR hanya `SYSTEM_ADMIN` & `HR_ADMIN`; pencatatan absensi/koreksi mengikuti konteks sesi & `employment_id`.
 - `*9` **`leave`**: kelola jenis cuti, penyesuaian saldo, & pembatalan lewat hari-H hanya `SYSTEM_ADMIN` / `HR_ADMIN`; approval mengikuti `approval_step` (dan `HR_ADMIN` dapat mengambil alih step `OVERDUE`).
 - `*10` **`SYSTEM_ADMIN` pada `payroll`**: satu-satunya role yang boleh melakukan **override darurat** finalisasi payroll (mis. blokir `HARD_BLOCK` exit clearance).
-- `*11` **`masterOrg`**: aksi tertentu (mis. level entitas `company`/pengaturan sistem tertentu) dibatasi khusus `SYSTEM_ADMIN`; `HR_ADMIN` mengelola struktur organisasi & lokasi lainnya.
+- `*11` **`company` (Perusahaan)**: dikelola khusus **`SYSTEM_ADMIN`** (`HR_ADMIN`/`PAYROLL_OFFICER`/`AUDITOR` *read-only*). Halaman detail perusahaan menampilkan pasangan perusahaan dengan daftar struktur organisasi (`org_unit`) hierarkisnya. Sementara **`site`** dan **`orgUnit`** dikelola **`HR_ADMIN`** (dan `SYSTEM_ADMIN`).
 - `*12` **`masterPolicy`**:
   - `module_toggle`: **hanya `SYSTEM_ADMIN`**.
   - `pay_group`: **`SYSTEM_ADMIN` & `PAYROLL_OFFICER`**.
   - Kalender libur, kebijakan SP, template exit clearance, & pengumuman: **`SYSTEM_ADMIN` & `HR_ADMIN`**.
   - `policy_setting`: `SYSTEM_ADMIN` penuh; `HR_ADMIN` / `PAYROLL_OFFICER` sesuai domain.
 - `*13` **`userInvitations`**: `SYSTEM_ADMIN` boleh mengundang **semua role**; `HR_ADMIN` **tidak** boleh mengundang `SYSTEM_ADMIN`, `HR_ADMIN`, `PAYROLL_OFFICER`, atau `AUDITOR`.
+- `*14` **`roleAccess` (Hak Akses Menu Dinamis)**: khusus **`SYSTEM_ADMIN`**. Memiliki guardrail **anti-self-lockout** (`can_read` & `can_update` milik `SYSTEM_ADMIN` pada `roleAccess` tidak dapat dicabut).
 
 ---
 
-## Temuan Sinkronisasi Frontend Sidebar
+## Sinkronisasi Frontend Sidebar & Dynamic RBAC
 
 > [!NOTE]
-> Saat dokumen ini dibuat, sidebar di [`app.js`](../../hrms/src/main/resources/static/js/core/app.js#L189-L194) baru menyaring menu berdasarkan **`module_toggle`**, belum berdasarkan **`role`**. Proteksi penuh tetap berjalan di backend (`403 Forbidden`), namun disarankan menambahkan penyaringan visibilitas menu per role di frontend agar user seperti `EMPLOYEE`, `CLIENT_SUPERVISOR`, atau `AUDITOR` tidak melihat menu yang tidak berhak mereka akses.
+> Dengan skema `V8` (`app_menu` & `role_menu_permission`), sidebar di `app.js` wajib menyaring menu berdasarkan **`module_toggle` DAN `uiContext.menuPermissions[menuCode]?.canRead === true`**, serta menyembunyikan tombol aksi (`Create`/`Update`/`Delete`) sesuai izin aktif. Isolasi data (`RLS`, `employer_company_id` vs `work_company_id`, dan blokir PII/gaji `CLIENT_SUPERVISOR`) tetap ditegakkan mutlak di backend.

@@ -1,20 +1,22 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Manajemen Shift &amp; Jadwal Kerja</h1>
+            <div>
+                <h1>Manajemen Shift &amp; Jadwal Kerja</h1>
+                <p class="menu-subtitle">Definisi jam kerja, shift lintas hari (is_cross_day), toleransi &amp; aturan istirahat</p>
+            </div>
             <div class="menu-actions">
                 <button type="button" class="btn btn-primary" data-action="new-shift">Tambah Shift</button>
             </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th>Kode</th>
-                    <th>Nama Shift</th>
+                    <th>Shift</th>
                     <th class="cell-center">Jam Kerja</th>
-                    <th class="cell-center">Lintas Hari</th>
-                    <th class="cell-center">Mode Istirahat</th>
+                    <th class="cell-center d-none d-md-table-cell">Lintas Hari</th>
+                    <th class="cell-center d-none d-md-table-cell">Mode Istirahat</th>
                     <th class="cell-center">Status</th>
                 </tr>
                 </thead>
@@ -26,11 +28,88 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="text-mono" data-field="shiftCode"></td>
-        <td data-field="name"></td>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="shiftCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="name"></a>
+            </div>
+        </td>
         <td class="cell-center text-mono" data-field="timeRange"></td>
-        <td class="cell-center"><span class="badge" data-field="crossDayLabel"></span></td>
-        <td class="cell-center" data-field="breakMode"></td>
+        <td class="cell-center d-none d-md-table-cell"><span class="badge" data-field="crossDayLabel"></span></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="breakMode"></td>
         <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
     </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-label">Kode Shift</span>
+            <span class="detail-value text-mono" data-field="shiftCode"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Jam Kerja</span>
+            <span class="detail-value text-mono" data-field="timeRange"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Shift Lintas Hari</span>
+            <div><span class="badge" data-field="crossDayLabel"></span></div>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Durasi &amp; Mode Istirahat</span>
+            <span class="detail-value" data-field="breakInfo"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Mode Toleransi (Grace)</span>
+            <span class="detail-value" data-field="graceInfo"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status</span>
+            <div><span class="badge" data-field="statusLabel"></span></div>
+        </div>
+    </div>
+</template>
+
+<template data-tpl="create-form">
+    <form data-form="shift" class="form-grid" novalidate>
+        <div class="form-field">
+            <label for="shf-code">Kode Shift</label>
+            <input id="shf-code" name="shiftCode" type="text" maxlength="40" placeholder="mis. SHF-PAGI" required>
+        </div>
+        <div class="form-field">
+            <label for="shf-name">Nama Shift</label>
+            <input id="shf-name" name="name" type="text" maxlength="120" placeholder="mis. Shift Pagi Reguler" required>
+        </div>
+        <div class="form-field">
+            <label for="shf-start">Jam Masuk</label>
+            <input id="shf-start" name="startTime" type="time" value="08:00" required>
+        </div>
+        <div class="form-field">
+            <label for="shf-end">Jam Pulang</label>
+            <input id="shf-end" name="endTime" type="time" value="17:00" required>
+        </div>
+        <div class="form-field">
+            <label for="shf-break">Durasi Istirahat (Menit)</label>
+            <input id="shf-break" name="breakMinutes" type="number" min="0" value="60" required>
+        </div>
+        <div class="form-field">
+            <label for="shf-break-mode">Mode Istirahat</label>
+            <select id="shf-break-mode" name="breakMode">
+                <option value="DEDUCT_EXCESS">DEDUCT_EXCESS</option>
+                <option value="DEDUCT_ACTUAL">DEDUCT_ACTUAL</option>
+                <option value="FIXED">FIXED</option>
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="shf-grace-mode">Mode Grace Telat</label>
+            <select id="shf-grace-mode" name="graceMode">
+                <option value="EXCESS_ONLY">EXCESS_ONLY</option>
+                <option value="FULL">FULL</option>
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="shf-late-grace">Toleransi Telat (Menit)</label>
+            <input id="shf-late-grace" name="lateGraceMinutes" type="number" min="0" value="10">
+        </div>
+    </form>
 </template>

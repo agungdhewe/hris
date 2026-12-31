@@ -46,9 +46,9 @@ spring:
       password: ${REDIS_PASSWORD:}
 
   session:
-    store-type: redis
-    redis:
-      namespace: hris:hrms:session
+    data:
+      redis:
+        namespace: hris:hrms:session
 
   mail:
     host: ${SMTP_HOST:}

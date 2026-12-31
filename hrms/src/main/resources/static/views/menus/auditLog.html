@@ -1,7 +1,10 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Audit Log &amp; Versioning</h1>
+            <div>
+                <h1>Audit Log &amp; Versioning</h1>
+                <p class="menu-subtitle">Jejak audit immutable, alasan perubahan &amp; perbandingan snapshot data</p>
+            </div>
             <div class="menu-actions">
                 <button type="button" class="btn btn-outline" data-action="toggle-filter">
                     Filter <span class="badge badge-neutral" data-slot="filter-count">0</span>
@@ -10,7 +13,7 @@
             </div>
         </div>
 
-        <form data-slot="filter-panel" class="filter-panel" hidden>
+        <form data-slot="filter-panel" class="filter-panel" hidden novalidate>
             <div class="filter-grid">
                 <div class="form-field">
                     <label for="aud-action">Action</label>
@@ -22,7 +25,7 @@
                 </div>
                 <div class="form-field">
                     <label for="aud-corr">Correlation ID</label>
-                    <input id="aud-corr" name="correlationId" type="text">
+                    <input id="aud-corr" name="correlationId" type="text" placeholder="UUID korelasi request">
                 </div>
             </div>
             <div class="filter-actions">
@@ -31,16 +34,14 @@
             </div>
         </form>
 
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">ID</th>
-                    <th>Waktu (UTC)</th>
-                    <th>Aksi</th>
-                    <th>Entitas</th>
-                    <th>Aktor</th>
-                    <th>Correlation ID</th>
+                    <th>Aksi &amp; Entitas</th>
+                    <th class="d-none d-md-table-cell">Waktu (UTC)</th>
+                    <th class="d-none d-md-table-cell">Aktor</th>
+                    <th class="d-none d-md-table-cell">Correlation ID</th>
                 </tr>
                 </thead>
                 <tbody data-slot="rows"></tbody>
@@ -53,58 +54,54 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="cell-center text-mono" data-field="eventId"></td>
-        <td class="text-mono" data-field="occurredAt"></td>
-        <td><a href="#" class="grid-view-link" data-action="view" data-field="action"></a></td>
-        <td data-field="entityLabel"></td>
-        <td data-field="actorLabel"></td>
-        <td class="text-mono" data-field="correlationId"></td>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="eventCodeLabel"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="action"></a>
+                <span class="cell-desc" data-field="entityLabel"></span>
+            </div>
+        </td>
+        <td class="text-mono d-none d-md-table-cell" data-field="occurredAtFormatted"></td>
+        <td class="d-none d-md-table-cell" data-field="actorLabel"></td>
+        <td class="text-mono d-none d-md-table-cell" data-field="correlationId"></td>
     </tr>
 </template>
 
-<template data-tpl="view-modal">
-    <div class="modal-backdrop">
-        <div class="modal-dialog modal-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="aud-view-title">
-            <div class="modal-header">
-                <h2 id="aud-view-title">Detail Audit Log</h2>
-                <button type="button" class="modal-close" data-action="close-x" aria-label="Tutup dialog">×</button>
+<template data-tpl="view-body">
+    <div class="stack-panel">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Event ID</span>
+                <span class="detail-value text-mono" data-field="eventId"></span>
             </div>
-            <div class="modal-body">
-                <div class="detail-grid">
-                    <div class="detail-item">
-                        <span class="detail-label">Event ID</span>
-                        <span class="detail-value text-mono" data-field="eventId"></span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-label">Waktu (UTC)</span>
-                        <span class="detail-value text-mono" data-field="occurredAt"></span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-label">Aksi</span>
-                        <span class="detail-value" data-field="action"></span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-label">Entitas</span>
-                        <span class="detail-value"><span data-field="entityType"></span> (<span data-field="entityId"></span>)</span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-label">Alasan</span>
-                        <span class="detail-value" data-field="reason"></span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-label">Correlation ID</span>
-                        <span class="detail-value text-mono" data-field="correlationId"></span>
-                    </div>
-                </div>
-                <div>
-                    <span class="detail-label">Before Snapshot</span>
-                    <pre class="snapshot-pre" data-field="beforeSnapshotJson"></pre>
-                </div>
-                <div>
-                    <span class="detail-label">After Snapshot</span>
-                    <pre class="snapshot-pre" data-field="afterSnapshotJson"></pre>
-                </div>
+            <div class="detail-item">
+                <span class="detail-label">Waktu (UTC)</span>
+                <span class="detail-value text-mono" data-field="occurredAtFormatted"></span>
             </div>
+            <div class="detail-item">
+                <span class="detail-label">Aksi</span>
+                <span class="detail-value" data-field="action"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Entitas</span>
+                <span class="detail-value" data-field="entityFullLabel"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Alasan</span>
+                <span class="detail-value" data-field="reason"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Correlation ID</span>
+                <span class="detail-value text-mono" data-field="correlationId"></span>
+            </div>
+        </div>
+        <div>
+            <span class="detail-label">Before Snapshot</span>
+            <pre class="snapshot-pre" data-field="beforeSnapshotJson"></pre>
+        </div>
+        <div>
+            <span class="detail-label">After Snapshot</span>
+            <pre class="snapshot-pre" data-field="afterSnapshotJson"></pre>
         </div>
     </div>
 </template>

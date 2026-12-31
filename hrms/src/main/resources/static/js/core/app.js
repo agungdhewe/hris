@@ -1,4 +1,12 @@
-import { apiFetch, createSearchableCombobox, showToast } from './ui.js';
+/**
+ * Orkestrator App-Shell HRMS (ui-shell-standards.md & menu-matrix.md):
+ * - Memuat konteks sesi (/api/v1/ui/context), identitas header pojok kanan, dan company switcher adaptif.
+ * - Mengelola 3-zona sidebar sticky (live search + Dashboard, grup menu tersaring Dynamic RBAC & module_toggle, Logout).
+ * - Mendukung mini-sidebar collapsible (68px pada >= 1200px) & offcanvas drawer (< 1200px) beserta keyboard Esc.
+ * - Melakukan lazy-load 1-ke-1 pasangan /views/menus/<id>.html & ../menus/<id>.js.
+ */
+
+import { apiFetch, confirmAction, createSearchableCombobox, showToast } from './ui.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -13,12 +21,19 @@ const ROLE_DASHBOARD_PRIORITY = [
     { role: 'EMPLOYEE', id: 'dashboardEmployee' }
 ];
 
+/**
+ * Memilih dashboard default berdasarkan urutan prioritas role tertinggi yang dimiliki user.
+ *
+ * @param {object} ctx Konteks UI dari /api/v1/ui/context.
+ * @returns {{ id: string, label: string, icon: string }} Item menu dashboard role yang sesuai.
+ */
 function resolveDashboardItem(ctx) {
     const userRoles = Array.isArray(ctx?.roles) ? ctx.roles : [];
     const matched = ROLE_DASHBOARD_PRIORITY.find((entry) => userRoles.includes(entry.role));
     return {
         id: matched ? matched.id : 'dashboardEmployee',
-        label: 'Dashboard'
+        label: 'Dashboard',
+        icon: 'dashboard'
     };
 }
 
@@ -86,7 +101,15 @@ const MENU_GROUPS = [
         title: 'Master & Sistem',
         items: [
             {
-                id: 'masterOrg', label: 'Master Organisasi & Lokasi', module: 'master-policy', icon: 'building',
+                id: 'company', label: 'Perusahaan', module: 'master-policy', icon: 'building',
+                roles: ['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER', 'AUDITOR']
+            },
+            {
+                id: 'site', label: 'Site / Lokasi Kerja', module: 'master-policy', icon: 'map-pin',
+                roles: ['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER', 'AUDITOR']
+            },
+            {
+                id: 'orgUnit', label: 'Struktur Organisasi', module: 'master-policy', icon: 'git-branch',
                 roles: ['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER', 'AUDITOR']
             },
             {
@@ -96,6 +119,10 @@ const MENU_GROUPS = [
             {
                 id: 'userInvitations', label: 'Undangan Pengguna', module: 'master-policy', icon: 'mail',
                 roles: ['SYSTEM_ADMIN', 'HR_ADMIN']
+            },
+            {
+                id: 'roleAccess', label: 'Hak Akses Menu', module: 'master-policy', icon: 'key',
+                roles: ['SYSTEM_ADMIN']
             },
             {
                 id: 'auditLog', label: 'Audit Log & Versioning', module: 'audit-versioning', icon: 'shield',
@@ -118,17 +145,25 @@ const ICON_PATHS = {
     'wallet': ['M21 12V7H5a2 2 0 0 1 0-4h14v4', 'M3 5v14a2 2 0 0 0 2 2h16v-5', 'M18 12a2 2 0 0 0 0 4h4v-4h-4z'],
     'banknote': ['M2 6h20v12H2z', 'M12 12a2 2 0 1 0 0 .01', 'M6 12h.01', 'M18 12h.01'],
     'building': ['M3 21h18', 'M5 21V7l8-4v18', 'M19 21V11l-6-4', 'M9 9v.01', 'M9 12v.01', 'M9 15v.01', 'M9 18v.01'],
+    'map-pin': ['M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z', 'M12 7a3 3 0 1 0 0 .01'],
+    'git-branch': ['M6 3v12', 'M18 9a3 3 0 1 0 0 .01', 'M6 15a3 3 0 1 0 0 .01', 'M18 9a9 9 0 0 1-9 9'],
+    'key': ['M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'],
     'sliders': ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M1 14h6', 'M9 8h6', 'M17 16h6'],
     'mail': ['M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z', 'M22 6l-10 7L2 6'],
-    'shield': ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z']
+    'shield': ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
+    'dashboard': ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
+    'user': ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 7a4 4 0 1 0 0 .01']
 };
 
 const sidebarEl = document.getElementById('sidebar-nav');
 const sidebarDrawerEl = document.getElementById('app-sidebar');
 const sidebarBackdropEl = document.getElementById('sidebar-backdrop');
 const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
+const sidebarCollapseBtn = document.getElementById('sidebar-collapse-btn');
 const sidebarSearchInput = document.getElementById('sidebar-search-input');
 const sidebarDashboardBtn = document.getElementById('sidebar-dashboard-btn');
+const sidebarLogoutForm = document.getElementById('sidebar-logout-form');
+const footerVersionEl = document.getElementById('footer-version-info');
 const profileNavBtn = document.getElementById('profile-nav-btn');
 const userNameEl = document.getElementById('navbar-user-name');
 const userAvatarEl = document.getElementById('navbar-user-avatar');
@@ -184,6 +219,43 @@ if (sidebarBackdropEl) {
     sidebarBackdropEl.addEventListener('click', () => setSidebarOpen(false));
 }
 
+// Mini-sidebar mode (68px) khusus desktop >= 1200px dengan persistensi localStorage.
+const SIDEBAR_COLLAPSE_KEY = 'hris_sidebar_collapsed';
+if (sidebarCollapseBtn) {
+    try {
+        const collapsed = localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === 'true';
+        document.body.classList.toggle('is-sidebar-collapsed', collapsed);
+        sidebarCollapseBtn.setAttribute('aria-pressed', String(collapsed));
+    } catch {
+        // Abaikan jika storage diblokir
+    }
+    sidebarCollapseBtn.addEventListener('click', () => {
+        const next = !document.body.classList.contains('is-sidebar-collapsed');
+        document.body.classList.toggle('is-sidebar-collapsed', next);
+        sidebarCollapseBtn.setAttribute('aria-pressed', String(next));
+        try {
+            localStorage.setItem(SIDEBAR_COLLAPSE_KEY, String(next));
+        } catch {
+            // Abaikan jika storage diblokir
+        }
+    });
+}
+
+if (sidebarLogoutForm) {
+    sidebarLogoutForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const ok = await confirmAction({
+            title: 'Logout dari HRMS?',
+            message: 'Sesi aktif Anda akan diakhiri.',
+            confirmText: 'Logout',
+            variant: 'danger'
+        });
+        if (ok) {
+            sidebarLogoutForm.submit();
+        }
+    });
+}
+
 function setActiveNav(menuId) {
     if (profileNavBtn) {
         profileNavBtn.classList.toggle('is-active', menuId === 'profile');
@@ -197,21 +269,30 @@ function setActiveNav(menuId) {
             sidebarDashboardBtn.removeAttribute('aria-current');
         }
     }
-    sidebarEl.querySelectorAll('.sidebar-link').forEach((btn) => {
-        const isMatch = btn.dataset.menuId === menuId;
-        btn.classList.toggle('is-active', isMatch);
-        if (isMatch) {
-            btn.setAttribute('aria-current', 'page');
-        } else {
-            btn.removeAttribute('aria-current');
-        }
-    });
+    if (sidebarEl) {
+        sidebarEl.querySelectorAll('.sidebar-link').forEach((btn) => {
+            const isMatch = btn.dataset.menuId === menuId;
+            btn.classList.toggle('is-active', isMatch);
+            if (isMatch) {
+                btn.setAttribute('aria-current', 'page');
+            } else {
+                btn.removeAttribute('aria-current');
+            }
+        });
+    }
 }
 
+/**
+ * Memuat pasangan template HTML & ES Module menu secara on-demand (lazy load per menu).
+ *
+ * @param {{ id: string, label: string, icon?: string }} item Definisi menu yang akan dibuka.
+ */
 async function loadMenu(item) {
     activeMenuItem = item;
     setActiveNav(item.id);
     setSidebarOpen(false);
+    closeCompanyPopover();
+
     try {
         const [tplResp, mod] = await Promise.all([
             fetch(`/views/menus/${item.id}.html`, { credentials: 'same-origin' }),
@@ -225,15 +306,39 @@ async function loadMenu(item) {
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const mountFnName = `mount${item.id.charAt(0).toUpperCase()}${item.id.slice(1)}`;
         if (typeof mod[mountFnName] === 'function') {
+            contentEl.scrollTop = 0;
             await mod[mountFnName](contentEl, doc, uiContext);
+            const heading = contentEl.querySelector('.menu-header h1');
+            if (heading && !heading.querySelector('svg')) {
+                const iconKey = item.icon
+                    || (item.id.startsWith('dashboard') ? 'dashboard' : (item.id === 'profile' ? 'user' : 'shield'));
+                const titleText = heading.textContent;
+                heading.classList.add('menu-title-with-icon');
+                heading.replaceChildren(createNavIcon(iconKey), document.createTextNode(titleText));
+            }
         }
-    } catch (err) {
+    } catch {
         showToast('Terjadi kesalahan saat membuka menu.', 'danger');
     }
 }
 
+/**
+ * Menyaring visibilitas item menu sidebar berdasarkan module_toggle (fitur aktif)
+ * dan role user sesuai matrix wewenang (proteksi akhir tetap ditegakkan di backend).
+ *
+ * @param {{ id: string, module: string, roles?: string[] }} item Item menu sidebar.
+ * @param {object} ctx Konteks UI sesi aktif.
+ * @returns {boolean} True jika item boleh ditampilkan di sidebar.
+ */
 function isMenuAllowed(item, ctx) {
     if (ctx?.enabledModules?.[item.module] === false) {
+        return false;
+    }
+    if (ctx?.menuPermissions && typeof ctx.menuPermissions === 'object') {
+        const perm = ctx.menuPermissions[item.id];
+        if (perm) {
+            return perm.canRead === true;
+        }
         return false;
     }
     const userRoles = Array.isArray(ctx?.roles) ? ctx.roles : [];
@@ -271,11 +376,15 @@ function renderSidebarMenus(rawQuery = '') {
         heading.textContent = group.title;
         section.appendChild(heading);
 
+        const groupItemsWrap = document.createElement('div');
+        groupItemsWrap.className = 'sidebar-group-items';
+
         for (const item of visibleItems) {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'sidebar-link';
             btn.dataset.menuId = item.id;
+            btn.title = item.label;
             if (activeMenuItem && item.id === activeMenuItem.id) {
                 btn.classList.add('is-active');
                 btn.setAttribute('aria-current', 'page');
@@ -288,9 +397,10 @@ function renderSidebarMenus(rawQuery = '') {
 
             btn.append(icon, label);
             btn.addEventListener('click', () => loadMenu(item));
-            section.appendChild(btn);
+            groupItemsWrap.appendChild(btn);
         }
 
+        section.appendChild(groupItemsWrap);
         sidebarEl.appendChild(section);
     }
 
@@ -348,7 +458,7 @@ window.addEventListener('hris:navigate-menu', (e) => {
         return;
     }
     if (targetId === 'profile') {
-        loadMenu({ id: 'profile', label: 'Profil Saya' });
+        loadMenu({ id: 'profile', label: 'Profil Saya', icon: 'user' });
         return;
     }
     for (const group of MENU_GROUPS) {
@@ -393,16 +503,28 @@ function setupCompanySwitcher(ctx) {
         companySwitcherChevron.hidden = false;
     }
 
-    createSearchableCombobox(companySwitcherCombo, {
-        options: companies.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}`, name: c.name })),
-        placeholder: 'Cari perusahaan...',
+    const companyComboApi = createSearchableCombobox(companySwitcherCombo, {
+        options: companies.map((c) => ({
+            value: c.id,
+            name: c.name,
+            code: c.code || c.companyCode,
+            active: c.active !== false
+        })),
+        inlinePanel: true,
+        unitLabel: 'perusahaan',
+        searchPlaceholder: 'Ketik nama, kode, atau #ID perusahaan...',
+        initialValue: activeCompany?.id ?? null,
         onSelect: async (opt) => {
+            if (!opt) {
+                return;
+            }
             const nextId = Number(opt.value);
             if (uiContext.activeCompanyId === nextId) {
                 closeCompanyPopover();
                 return;
             }
             uiContext.activeCompanyId = nextId;
+            companyComboApi.setValue(nextId);
             if (companySwitcherLabel) {
                 companySwitcherLabel.textContent = opt.name || opt.label;
             }
@@ -422,11 +544,7 @@ function setupCompanySwitcher(ctx) {
         companySwitcherPopover.hidden = !willOpen;
         companySwitcherBtn.setAttribute('aria-expanded', String(willOpen));
         if (willOpen) {
-            const input = companySwitcherCombo.querySelector('input');
-            if (input) {
-                input.value = '';
-                input.focus();
-            }
+            companyComboApi.focusSearch();
         }
     });
 
@@ -439,11 +557,27 @@ function setupCompanySwitcher(ctx) {
     });
 }
 
+// Tutup company popover atau offcanvas drawer dengan tombol Esc bila sedang terbuka.
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') {
+        return;
+    }
+    if (companySwitcherPopover && !companySwitcherPopover.hidden) {
+        closeCompanyPopover();
+        companySwitcherBtn?.focus();
+        return;
+    }
+    if (sidebarDrawerEl?.classList.contains('is-open')) {
+        setSidebarOpen(false);
+        sidebarToggleBtn?.focus();
+    }
+});
+
 function createDefaultUserIcon() {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '18');
-    svg.setAttribute('height', '18');
+    svg.setAttribute('width', '17');
+    svg.setAttribute('height', '17');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
     svg.setAttribute('stroke-width', '2');
@@ -493,8 +627,12 @@ function renderHeaderIdentity(ctx) {
     }
     if (appVersionEl) {
         if (ctx.appVersion) {
-            appVersionEl.textContent = ctx.appVersion.startsWith('v') ? ctx.appVersion : `v${ctx.appVersion}`;
+            const ver = ctx.appVersion.startsWith('v') ? ctx.appVersion : `v${ctx.appVersion}`;
+            appVersionEl.textContent = ver;
             appVersionEl.hidden = false;
+            if (footerVersionEl) {
+                footerVersionEl.textContent = `Versi ${ver}`;
+            }
         } else {
             appVersionEl.hidden = true;
         }
@@ -510,13 +648,14 @@ window.addEventListener('hris:profile-photo-updated', () => {
 
 if (profileNavBtn) {
     profileNavBtn.addEventListener('click', () => {
-        loadMenu({ id: 'profile', label: 'Profil Saya' });
+        loadMenu({ id: 'profile', label: 'Profil Saya', icon: 'user' });
     });
 }
 
 async function bootstrap() {
     const resp = await apiFetch('/api/v1/ui/context');
     if (!resp.ok) {
+        showToast('Gagal memuat konteks sesi HRMS.', 'danger');
         return;
     }
     uiContext = await resp.json();

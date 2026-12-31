@@ -161,6 +161,19 @@ public class AttendanceService {
         });
     }
 
+    /**
+     * Memproses tap absensi {@code IN}/{@code OUT} secara atomik dengan validasi lokasi ({@code site_id} utama atau
+     * {@code employment_allowed_site} aktif), cooldown anti double-tap, dan deteksi shift lintas hari ({@code BY_SHIFT_WORK_DATE}).
+     *
+     * @param actor          pengguna yang melakukan absensi
+     * @param req            data punch (employment, metode, koordinat/QR, arah, alasan override)
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ip             IP klien
+     * @param ua             User-Agent klien
+     * @return log absensi yang tercatat
+     * @throws AccessDeniedException jika {@code siteId} di luar site utama maupun {@code allowed_site} aktif
+     * @throws ConflictException     jika tap duplikat terdeteksi dalam masa cooldown
+     */
     public AttendanceLogRow punch(
             HrisSessionPrincipal actor, PunchRequest req, UUID idempotencyKey, String ip, String ua
     ) {
@@ -196,7 +209,12 @@ public class AttendanceService {
                         ZoneId siteZone = resolveSiteZone(actor.tenantId(), siteId);
                         LocalDate todayLocal = now.atZone(siteZone).toLocalDate();
 
-                        // Cari shift assignment di [today - 1, today] untuk shift lintas hari
+                        // Validasi multi-site: izinkan hanya jika siteId merupakan site penempatan utama atau employment_allowed_site aktif
+                        if (siteId != null && !employeeRepository.isSiteAllowedForAttendance(actor.tenantId(), req.employmentId(), siteId, todayLocal)) {
+                            throw new AccessDeniedException("Site absensi tidak termasuk site utama atau allowed_site yang aktif.");
+                        }
+
+                        // Cari shift assignment di [today - 1, today] agar tap OUT dini hari pada shift lintas hari tetap menempel ke H-1 (BY_SHIFT_WORK_DATE)
                         List<ShiftAssignmentRow> shifts = shiftRepository.findAssignmentsInRange(
                                 actor.tenantId(), req.employmentId(), todayLocal.minusDays(1), todayLocal
                         );
@@ -419,6 +437,7 @@ public class AttendanceService {
             long rawLate = Duration.between(schedStart, inAt).toMinutes();
             if (rawLate > DEFAULT_LATE_GRACE_MIN) {
                 var shiftOpt = shift.shiftId() != null ? shiftRepository.findShiftById(tenantId, shift.shiftId()) : java.util.Optional.<hris.hrms.shift.domain.ShiftModels.ShiftRow>empty();
+                // grace_mode: EXCESS_ONLY hanya menghitung keterlambatan di atas batas toleransi; FULL menghitung sejak jam mulai shift
                 String graceMode = shiftOpt.map(hris.hrms.shift.domain.ShiftModels.ShiftRow::graceMode).orElse("FULL");
                 int grace = shiftOpt.map(s -> s.lateGraceMinutes() != null ? s.lateGraceMinutes() : DEFAULT_LATE_GRACE_MIN).orElse(DEFAULT_LATE_GRACE_MIN);
                 if (rawLate > grace) {
@@ -457,6 +476,7 @@ public class AttendanceService {
             }
         }
         if (shift != null && shift.endTime() != null) {
+            // Untuk shift lintas hari (is_cross_day), jadwal pulang berada di workDate + 1
             LocalDate endDate = shift.crossDay() ? shift.workDate().plusDays(1) : shift.workDate();
             Instant schedEnd = LocalDateTime.of(endDate, shift.endTime()).atZone(siteZone).toInstant();
             long rawEarly = Duration.between(outAt, schedEnd).toMinutes();
@@ -472,6 +492,7 @@ public class AttendanceService {
                 .sum();
         String breakMode = shiftOpt.map(hris.hrms.shift.domain.ShiftModels.ShiftRow::breakMode).orElse("NONE");
         int schedBreak = shiftOpt.map(hris.hrms.shift.domain.ShiftModels.ShiftRow::breakMinutes).orElse(0);
+        // DEDUCT_EXCESS hanya memotong kelebihan durasi istirahat dari jadwal; DEDUCT_ACTUAL memotong seluruh durasi istirahat aktual
         if ("DEDUCT_EXCESS".equals(breakMode) && actualBreakMin > schedBreak) {
             excessBreak = actualBreakMin - schedBreak;
             breakDeduct = excessBreak;
@@ -480,6 +501,7 @@ public class AttendanceService {
         }
 
         int netWork = Math.max(0, grossMin - breakDeduct);
+        // Tandai MISSING_BREAK_IN bila karyawan sempat BREAK_OUT tetapi lupa melakukan BREAK_IN sebelum pulang
         String status = hasMissingBreakIn ? "MISSING_BREAK_IN" : "PRESENT";
         repository.upsertAttendanceSummary(
                 tenantId, employmentId, null, siteId, shiftWorkDate,

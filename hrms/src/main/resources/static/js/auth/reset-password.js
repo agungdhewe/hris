@@ -1,3 +1,8 @@
+/**
+ * Pengelola halaman Reset Password publik (/reset-password).
+ * Memvalidasi kebijakan password, kecocokan confirmPassword secara inline, dan mengirim token + Idempotency-Key.
+ */
+
 import { apiFetch, clearButtonBusy, setButtonBusy, showToast } from '../core/ui.js';
 import { bindPasswordChecklist } from './password-policy.js';
 
@@ -56,6 +61,7 @@ formEl.addEventListener('submit', async (event) => {
         showToast('Password belum memenuhi syarat keamanan.', 'danger');
         return;
     }
+    // Validasi kecocokan confirmPassword di frontend agar pengguna langsung mendapat umpan balik sebelum request.
     if (confirmEl.value !== passwordEl.value) {
         confirmEl.classList.add('is-invalid');
         confirmEl.setAttribute('aria-invalid', 'true');

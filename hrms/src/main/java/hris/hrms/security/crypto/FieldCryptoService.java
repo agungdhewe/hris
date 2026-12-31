@@ -60,6 +60,13 @@ public class FieldCryptoService {
         return new EncryptedField(encryptWithKey(plaintext, version, key), version);
     }
 
+    /**
+     * Mendekripsi nilai kolom PII terenkripsi menggunakan kunci sesuai {@code keyVersion} yang tersimpan.
+     *
+     * @param storedValue ciphertext Base64 (IV + GCM tag + ciphertext) atau plaintext bila enkripsi nonaktif
+     * @param keyVersion  versi kunci yang digunakan saat enkripsi
+     * @return plaintext PII asli
+     */
     public String decrypt(String storedValue, String keyVersion) {
         if (storedValue == null || keyVersion == null || keyVersion.isBlank()) {
             return storedValue;
@@ -69,6 +76,15 @@ public class FieldCryptoService {
         return decryptWithKey(storedValue, key);
     }
 
+    /**
+     * Menghitung blind index deterministik HMAC-SHA256 terisolasi per tenant ({@code tenantId:fieldName:normalizedValue})
+     * agar duplikasi NIK/NPWP/rekening hanya terdeteksi di dalam tenant yang sama tanpa membuka plaintext.
+     *
+     * @param tenantId  ID tenant pemilik data
+     * @param fieldName nama field PII (mis. {@code nik}, {@code npwp}, {@code account_number})
+     * @param rawValue  nilai mentah sebelum normalisasi
+     * @return pasangan hash heksadesimal dan versi kunci blind index aktif
+     */
     public BlindIndexResult computeBlindIndex(long tenantId, String fieldName, String rawValue) {
         if (rawValue == null || rawValue.isBlank()) {
             return new BlindIndexResult(null, null);

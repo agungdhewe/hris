@@ -1,35 +1,41 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Rekap Absensi &amp; Lembur</h1>
+            <div>
+                <h1>Rekap Absensi &amp; Lembur</h1>
+                <p class="menu-subtitle">Kehadiran harian berdasarkan tanggal kerja shift (BY_SHIFT_WORK_DATE) &amp; lembur satu pintu</p>
+            </div>
+            <div class="menu-actions">
+                <button type="button" class="btn btn-outline btn-sm" data-action="refresh">Muat Ulang</button>
+            </div>
         </div>
 
-        <h2>Rekap Kehadiran Harian</h2>
+        <h2 class="section-heading">Rekap Kehadiran Harian</h2>
         <div class="table-wrap">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">Tanggal Shift</th>
+                    <th>Tanggal Shift</th>
                     <th class="cell-center">ID Karyawan</th>
                     <th class="cell-center">Status</th>
                     <th class="cell-center">Telat (mnt)</th>
-                    <th class="cell-center">Pulang Cepat (mnt)</th>
-                    <th class="cell-center">Excess Break</th>
+                    <th class="cell-center d-none d-md-table-cell">Pulang Cepat (mnt)</th>
+                    <th class="cell-center d-none d-md-table-cell">Excess Break</th>
                 </tr>
                 </thead>
                 <tbody data-slot="summary-rows"></tbody>
             </table>
         </div>
 
-        <h2>Daftar Lembur (Satu Pintu)</h2>
+        <h2 class="section-heading">Daftar Lembur (Satu Pintu)</h2>
         <div class="table-wrap">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">Tanggal</th>
+                    <th>Tanggal</th>
                     <th class="cell-center">ID Karyawan</th>
-                    <th class="cell-center">Menit</th>
-                    <th class="cell-center">Sumber</th>
+                    <th class="cell-center">Durasi (mnt)</th>
+                    <th class="cell-center d-none d-md-table-cell">Sumber</th>
                     <th class="cell-center">Status</th>
                 </tr>
                 </thead>
@@ -41,21 +47,21 @@
 
 <template data-tpl="summary-row">
     <tr>
-        <td class="cell-center" data-field="shiftWorkDate"></td>
+        <td data-field="shiftWorkDate"></td>
         <td class="cell-center text-mono" data-field="employmentId"></td>
         <td class="cell-center"><span class="badge" data-field="status"></span></td>
         <td class="cell-center" data-field="lateMinutes"></td>
-        <td class="cell-center" data-field="earlyLeaveMinutes"></td>
-        <td class="cell-center" data-field="excessBreakMinutes"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="earlyLeaveMinutes"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="excessBreakMinutes"></td>
     </tr>
 </template>
 
 <template data-tpl="overtime-row">
     <tr>
-        <td class="cell-center" data-field="workDate"></td>
+        <td data-field="workDate"></td>
         <td class="cell-center text-mono" data-field="employmentId"></td>
         <td class="cell-center" data-field="minutes"></td>
-        <td class="cell-center" data-field="source"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="source"></td>
         <td class="cell-center"><span class="badge" data-field="status"></span></td>
     </tr>
 </template>

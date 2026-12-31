@@ -25,11 +25,19 @@ public class DailyNonPermanentTaxStrategy implements Pph21CategoryStrategy {
         return TaxCategory.DAILY_NON_PERMANENT;
     }
 
+    /**
+     * Menghitung PPh 21 pegawai harian/tidak tetap menggunakan tarif TER harian PP 58/2023.
+     *
+     * @param input data bruto harian dan metode pajak ({@code GROSS}/{@code NETT})
+     * @param table snapshot tarif TER dari database
+     * @return hasil PPh 21 yang ditanggung karyawan atau pemberi kerja
+     */
     @Override
     public TaxCalculationResult calculate(TaxCalculationInput input, TaxTableSnapshot table) {
         BigDecimal gross = input.currentRunTaxableGross() != null ? input.currentRunTaxableGross() : BigDecimal.ZERO;
         BigDecimal ratePercent = findTerRate(table.terBrackets(), gross);
         BigDecimal tax = gross.multiply(ratePercent).divide(HUNDRED, 0, RoundingMode.HALF_UP);
+        // Pada mode NETT pajak ditanggung perusahaan (employerBorne), sedangkan GROSS memotong THP karyawan
         BigDecimal employerBorne = input.taxMethod() == TaxMethod.NETT ? tax : BigDecimal.ZERO;
         BigDecimal employeeDeducted = input.taxMethod() == TaxMethod.NETT ? BigDecimal.ZERO : tax;
         return new TaxCalculationResult(tax, BigDecimal.ZERO, employerBorne, employeeDeducted, ratePercent, "DAILY_NON_PERMANENT");

@@ -48,6 +48,15 @@ public final class PayrollStateMachine {
         }
     }
 
+    /**
+     * Memvalidasi dan mengembalikan status target untuk {@code payroll_period}.
+     * Guardrail: periode {@code CLOSED} bersifat final/immutable dan tidak dapat dibuka kembali.
+     *
+     * @param currentStatus status periode saat ini
+     * @param targetStatus  status tujuan
+     * @return status tujuan jika transisi sah
+     * @throws ConflictException jika transisi melanggar aturan state machine periode
+     */
     public static String transitionPeriod(String currentStatus, String targetStatus) {
         PeriodState current = PeriodState.from(currentStatus);
         return switch (current) {
@@ -68,6 +77,16 @@ public final class PayrollStateMachine {
         };
     }
 
+    /**
+     * Memvalidasi dan mengembalikan status target untuk {@code payroll_run}.
+     * Guardrail: run {@code LOCKED} hanya boleh {@code PAID} atau {@code CALCULATED} (via REOPEN resmi);
+     * run {@code CLOSED} dan {@code CANCELLED} bersifat final (koreksi wajib via {@code payroll_adjustment}).
+     *
+     * @param currentStatus status run saat ini
+     * @param targetStatus  status tujuan
+     * @return status tujuan jika transisi sah
+     * @throws ConflictException jika transisi melanggar aturan state machine payroll run
+     */
     public static String transitionRun(String currentStatus, String targetStatus) {
         RunState current = RunState.from(currentStatus);
         return switch (current) {

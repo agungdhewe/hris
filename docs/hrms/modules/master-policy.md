@@ -3,13 +3,20 @@
 - **Status**: Draft (Siap Review)
 - **Versi Cakupan**: v1 (Gelombang 1 — Fondasi)
 - **Pemilik Bisnis**: HR Admin / System Admin (`[TBD / PERLU DISKUSI]` penamaan jabatan pemilik resmi)
-- **Tanggal Pembaruan**: 2026-12-30
+- **Tanggal Pembaruan**: 2026-12-31
 
 ---
 
 ## 1. Tujuan & Ruang Lingkup
 
 Menjadi pusat konfigurasi organisasi, isolasi multi-tenant/multi-company/multi-`site`, lokasi pelaporan pajak (`tax_office`), *feature toggle* (mendukung 4 skenario implementasi termasuk mode *Payroll Only*), kalender kerja & hari libur, serta kebijakan hierarkis lintas modul (`tenant` global → override `company` → override `site`/`pay_group`/`shift`).
+
+### Pemisahan Menu Organisasi & Dynamic Menu RBAC (`V8`)
+- Menu organisasi dipecah menjadi 3 menu terpisah:
+  - **Perusahaan (`company`)** — dikelola **`SYSTEM_ADMIN`**. Halaman detail perusahaan menampilkan pasangan perusahaan dengan daftar struktur organisasi (`org_unit`) hierarkis miliknya.
+  - **Site / Lokasi Kerja (`site`)** — dikelola **`HR_ADMIN`** (dan `SYSTEM_ADMIN`); 1 site terikat 1 perusahaan (`site.company_id`).
+  - **Struktur Organisasi (`orgUnit`)** — dikelola **`HR_ADMIN`** (dan `SYSTEM_ADMIN`); hierarkis (`parent_unit_id`), 1 struktur terikat 1 perusahaan (`org_unit.company_id`).
+- **Hak Akses Menu Dinamis (`roleAccess`)** — dikelola khusus **`SYSTEM_ADMIN`** melalui tabel `app_menu` & `role_menu_permission` (with guardrail anti-self-lockout & isolasi data backend tetap dikunci).
 
 ### In-Scope (v1)
 - Manajemen **`tenant`**, **`company`** (`INTERNAL` / `CLIENT`), **`site`** (kantor pusat/cabang/toko, `is_head_office`, kota, `timezone` IANA, referensi UMK), dan **`tax_office`** (`kpp_code`, `kpp_name`, `npwp_branch`, `nitku`).
@@ -34,8 +41,8 @@ Menjadi pusat konfigurasi organisasi, isolasi multi-tenant/multi-company/multi-`
 
 | Peran | Hak Akses | Cakupan Data |
 | :--- | :--- | :--- |
-| **`SYSTEM_ADMIN`** | Kelola `tenant`, `company`, `site`, `tax_office`, `module_toggle`, dan kebijakan global `tenant`. | Seluruh `company` & `site` dalam `tenant`-nya saja (isolasi `RLS` wajib). |
-| **`HR_ADMIN`** | Kelola kalender/hari libur, kebijakan HR (`leave`, absensi, SLA, delegasi, SP, `exit-clearance`), dan `site` sesuai izin. | Terbatas pada `employer_company_id` yang ditugaskan. |
+| **`SYSTEM_ADMIN`** | Kelola `tenant`, **`company`**, `tax_office`, `module_toggle`, **`roleAccess`** (hak akses menu dinamis), serta kebijakan global `tenant`. Juga dapat mengelola `site` & `org_unit`. | Seluruh `company` & `site` dalam `tenant`-nya saja (isolasi `RLS` wajib). |
+| **`HR_ADMIN`** | Kelola **`site`**, **`org_unit`**, kalender/hari libur, dan kebijakan HR (`leave`, absensi, SLA, delegasi, SP, `exit-clearance`). *Read-only* pada `company`. | Terbatas pada `employer_company_id` yang ditugaskan. |
 | **`PAYROLL_OFFICER`** | Baca kalender/UMK/`tax_office`; kelola `pay_group` dan *override* kebijakan payroll (`P-13`, `P-14`, `P-16`, `P-08`). | Terbatas pada `employer_company_id` yang ditugaskan. |
 | **`CLIENT_SUPERVISOR`** *(Outsourcing)* | **Tidak ada akses tulis**; hanya baca kalender & zona waktu `site` kliennya (via `ess`/API internal). | Terbatas pada `work_company_id` & `site_id` aktif miliknya. |
 | **`AUDITOR`** | *Read-only* seluruh konfigurasi & riwayat perubahannya (`audit_log`). | Sesuai `tenant_id` / `company_id` yang ditugaskan. |

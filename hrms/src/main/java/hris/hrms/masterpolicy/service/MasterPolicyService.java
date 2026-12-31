@@ -86,7 +86,8 @@ public class MasterPolicyService {
                     companyCount > 1,
                     siteCount > 1,
                     modules,
-                    actor.roles()
+                    actor.roles(),
+                    Map.of()
             );
         });
     }

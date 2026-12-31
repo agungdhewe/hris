@@ -1,22 +1,25 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Undangan Pengguna</h1>
+            <div>
+                <h1>Undangan Pengguna</h1>
+                <p class="menu-subtitle">Aktivasi akun pengguna baru, pengiriman ulang token &amp; pencabutan akses</p>
+            </div>
             <div class="menu-actions">
                 <button type="button" class="btn btn-primary" data-action="open-invite">Undang Pengguna</button>
             </div>
         </div>
-        <div class="table-wrap">
+
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Scope</th>
+                    <th>Email Tujuan</th>
+                    <th class="cell-center">Role</th>
+                    <th class="cell-center d-none d-md-table-cell">Scope</th>
                     <th class="cell-center">Status</th>
-                    <th class="cell-center">Email Outbox</th>
-                    <th>Kedaluwarsa</th>
-                    <th class="cell-center">Aksi</th>
+                    <th class="cell-center d-none d-md-table-cell">Email Outbox</th>
+                    <th class="cell-center d-none d-md-table-cell">Kedaluwarsa</th>
                 </tr>
                 </thead>
                 <tbody data-slot="rows"></tbody>
@@ -27,17 +30,73 @@
 
 <template data-tpl="row">
     <tr>
-        <td data-field="email"></td>
-        <td data-field="roleCode"></td>
-        <td data-field="scopeType"></td>
-        <td class="cell-center"><span class="badge" data-field="status"></span></td>
-        <td class="cell-center"><span class="badge" data-field="outboxStatus"></span></td>
-        <td data-field="expiresAt"></td>
-        <td class="cell-center">
-            <div class="menu-actions">
-                <button type="button" class="btn btn-outline btn-sm" data-action="resend">Kirim Ulang</button>
-                <button type="button" class="btn btn-danger-outline btn-sm" data-action="revoke">Cabut</button>
+        <td>
+            <div class="cell-composite">
+                <a href="#" class="grid-view-link" data-action="view" data-field="email"></a>
+                <span class="cell-desc" data-field="roleScopeMeta"></span>
             </div>
         </td>
+        <td class="cell-center text-mono" data-field="roleCode"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="scopeType"></td>
+        <td class="cell-center"><span class="badge" data-field="status"></span></td>
+        <td class="cell-center d-none d-md-table-cell"><span class="badge" data-field="outboxStatus"></span></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="expiresAtFormatted"></td>
     </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-label">Email Tujuan</span>
+            <span class="detail-value" data-field="email"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Role Ditugaskan</span>
+            <span class="detail-value text-mono" data-field="roleCode"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Cakupan Akses (Scope)</span>
+            <span class="detail-value" data-field="scopeType"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status Undangan</span>
+            <div><span class="badge" data-field="status"></span></div>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status Pengiriman Email</span>
+            <div><span class="badge" data-field="outboxStatus"></span></div>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Kedaluwarsa Token</span>
+            <span class="detail-value" data-field="expiresAtFormatted"></span>
+        </div>
+    </div>
+</template>
+
+<template data-tpl="invite-form">
+    <form data-form="invite" class="form-grid" novalidate>
+        <div class="form-field form-field-full">
+            <label for="inv-email">Alamat Email Pengguna</label>
+            <input id="inv-email" name="email" type="email" maxlength="150" placeholder="pengguna@perusahaan.co.id" required>
+        </div>
+        <div class="form-field">
+            <label for="inv-role">Role RBAC</label>
+            <select id="inv-role" name="roleCode" required></select>
+        </div>
+        <div class="form-field">
+            <label for="inv-scope">Cakupan Data (Scope)</label>
+            <select id="inv-scope" name="scopeType" required>
+                <option value="OWN">OWN (Data Sendiri)</option>
+                <option value="EMPLOYER_COMPANY">EMPLOYER_COMPANY (Perusahaan)</option>
+                <option value="WORK_COMPANY">WORK_COMPANY (Perusahaan Klien)</option>
+                <option value="SITE">SITE (Lokasi Kerja)</option>
+                <option value="UNIT">UNIT (Unit Organisasi)</option>
+                <option value="TENANT">TENANT (Seluruh Tenant)</option>
+            </select>
+        </div>
+        <div class="form-field form-field-full" data-slot="company-wrap">
+            <label>Perusahaan Cakupan</label>
+            <div data-slot="company-combo"></div>
+        </div>
+    </form>
 </template>

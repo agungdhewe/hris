@@ -153,6 +153,18 @@ public class ShiftService {
         });
     }
 
+    /**
+     * Menjadwalkan shift harian karyawan dengan validasi scope ({@code CLIENT_SUPERVISOR} terbatas pada
+     * {@code work_company_id} miliknya), lock periode payroll, dan anti-overlap jadwal lintas hari ({@code H-1 -> H}).
+     *
+     * @param actor          pengguna yang menugaskan shift
+     * @param req            data penugasan shift (karyawan, tanggal kerja, shiftId / dayOff)
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ip             IP klien
+     * @param ua             User-Agent klien
+     * @return baris {@link ShiftAssignmentRow} yang tersimpan
+     * @throws ConflictException jika periode sudah {@code LOCKED}/{@code CLOSED} atau terjadi bentrok jadwal
+     */
     public ShiftAssignmentRow assignShift(
             HrisSessionPrincipal actor, CreateShiftAssignmentRequest req, UUID idempotencyKey, String ip, String ua
     ) {

@@ -75,6 +75,17 @@ public class CompensationService {
         this.clock = Objects.requireNonNull(clock);
     }
 
+    /**
+     * Membuat master komponen gaji/potongan baru untuk suatu perusahaan.
+     *
+     * @param actor          pengguna berwenang payroll/HR
+     * @param request        definisi komponen (kode, kategori, perilaku pajak, prioritas potongan)
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ipAddress      IP klien
+     * @param userAgent      User-Agent klien
+     * @return komponen payroll yang tersimpan
+     * @throws IllegalArgumentException jika kategori komponen tidak valid
+     */
     public PayrollComponentRow createComponent(
             HrisSessionPrincipal actor,
             CreatePayrollComponentRequest request,
@@ -165,6 +176,19 @@ public class CompensationService {
         });
     }
 
+    /**
+     * Menetapkan nominal komponen kompensasi effective-dated untuk seorang karyawan,
+     * dengan validasi lock periode payroll ({@code P-08}) dan dampak SP aktif ({@code P-10}).
+     *
+     * @param actor          pengguna berwenang
+     * @param request        data komponen, nominal non-negatif, tanggal efektif, dan alasan override SP bila {@code WARN}
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ipAddress      IP klien
+     * @param userAgent      User-Agent klien
+     * @return baris {@link CompensationAssignmentRow} yang tersimpan
+     * @throws ConflictException        jika periode sudah {@code LOCKED}/{@code CLOSED} atau diblokir SP aktif
+     * @throws IllegalArgumentException jika nominal negatif atau alasan override SP {@code WARN} kosong
+     */
     public CompensationAssignmentRow assignCompensation(
             HrisSessionPrincipal actor,
             CreateCompensationAssignmentRequest request,
@@ -184,11 +208,13 @@ public class CompensationService {
             PayrollComponentRow comp = repository.findComponentById(actor.tenantId(), request.payrollComponentId())
                     .orElseThrow(() -> new ResourceNotFoundException("Komponen payroll tidak ditemukan."));
 
+            // Guardrail P-08: cegah perubahan kompensasi mundur pada periode yang sudah LOCKED/CLOSED
             if (repository.hasLockedOrPaidPeriodContaining(actor.tenantId(), emp.employerCompanyId(), request.effectiveDate())) {
                 throw new ConflictException("PERIOD_LOCKED",
                         "Tidak dapat mengubah kompensasi pada periode payroll yang sudah LOCKED/CLOSED.");
             }
 
+            // Guardrail P-10: cek dampak SP aktif hanya pada komponen penghasilan (earning)
             if ("FIXED_EARNING".equals(comp.category()) || "VARIABLE_EARNING".equals(comp.category())) {
                 ActiveSpEffectSummary sp = disciplinaryService.getActiveEffectsInTransaction(
                         actor.tenantId(), emp.id(), request.effectiveDate());

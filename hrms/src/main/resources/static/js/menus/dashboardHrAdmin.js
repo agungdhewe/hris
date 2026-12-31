@@ -1,5 +1,12 @@
 import { mountLazyDashboard } from '../core/dashboardLoader.js';
 
+/**
+ * Memuat Dashboard HR Admin (HR_ADMIN) dengan lazy widget siklus hidup karyawan & approval.
+ *
+ * @param {HTMLElement} containerEl Kontainer utama <main>.
+ * @param {Document} tplDoc Dokumen template HTML dashboard.
+ * @param {object} uiContext Konteks sesi aktif.
+ */
 export async function mountDashboardHrAdmin(containerEl, tplDoc, uiContext) {
     await mountLazyDashboard(containerEl, tplDoc, uiContext, {
         roleLabel: 'HR_ADMIN',

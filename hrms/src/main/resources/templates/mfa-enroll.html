@@ -6,6 +6,8 @@
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
     <title>Setup MFA Wajib — HRMS</title>
+    <link rel="stylesheet" th:href="@{/css/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/vendor/bootstrap-icons/bootstrap-icons.min.css}">
     <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body class="auth-body">
@@ -22,7 +24,7 @@
 
     <div class="stack-form">
         <div class="form-field cell-center">
-            <img id="mfa-qr" alt="QR Code MFA Authenticator" width="220" height="220" hidden>
+            <img id="mfa-qr" class="mfa-qr-frame" alt="QR Code MFA Authenticator" width="200" height="200" hidden>
         </div>
         <div class="form-field">
             <label for="mfa-secret">Secret Key (Authenticator App)</label>

@@ -1,5 +1,12 @@
 import { mountLazyDashboard } from '../core/dashboardLoader.js';
 
+/**
+ * Memuat Dashboard Manajer Unit (MANAGER) dengan lazy widget approval & kehadiran tim.
+ *
+ * @param {HTMLElement} containerEl Kontainer utama <main>.
+ * @param {Document} tplDoc Dokumen template HTML dashboard.
+ * @param {object} uiContext Konteks sesi aktif.
+ */
 export async function mountDashboardManager(containerEl, tplDoc, uiContext) {
     await mountLazyDashboard(containerEl, tplDoc, uiContext, {
         roleLabel: 'MANAGER',

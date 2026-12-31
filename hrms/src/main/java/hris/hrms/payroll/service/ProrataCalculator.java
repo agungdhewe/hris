@@ -33,6 +33,21 @@ public class ProrataCalculator {
 
     private static final BigDecimal THIRTY = new BigDecimal("30");
 
+    /**
+     * Menghitung nominal komponen gaji bersegmen (mendukung perubahan gaji/mutasi tengah bulan / mid-month split).
+     *
+     * @param segments         daftar segmen kompensasi effective-dated dalam periode
+     * @param periodStart      tanggal awal periode payroll
+     * @param periodEnd        tanggal akhir periode payroll
+     * @param activeStart      tanggal mulai aktif karyawan (join date)
+     * @param activeEnd        tanggal akhir aktif karyawan (end date, nullable)
+     * @param method           metode pembagi prorata ({@code P-14})
+     * @param fixedDivisor     pembagi tetap jika {@code method == FIXED_DIVISOR}
+     * @param holidays         daftar hari libur nasional/perusahaan untuk {@code WORKING_DAYS}
+     * @param isProrated       {@code false} jika komponen dibayar penuh tanpa prorata
+     * @param roundingMultiple kelipatan pembulatan akhir (mis. 1, 100, 1000)
+     * @return nominal akhir hasil prorata dan pembulatan
+     */
     public BigDecimal calculateSegmentedAmount(
             List<CompensationSegment> segments,
             LocalDate periodStart,
@@ -48,6 +63,7 @@ public class ProrataCalculator {
         if (segments == null || segments.isEmpty()) {
             return BigDecimal.ZERO;
         }
+        // Irisan rentang aktif karyawan terhadap rentang periode payroll
         LocalDate effStart = activeStart.isAfter(periodStart) ? activeStart : periodStart;
         LocalDate effEnd = activeEnd != null && activeEnd.isBefore(periodEnd) ? activeEnd : periodEnd;
         if (effEnd.isBefore(effStart)) {
@@ -70,6 +86,7 @@ public class ProrataCalculator {
             if (segEnd.isBefore(segStart)) {
                 continue;
             }
+            // Rasio menggunakan skala 6 desimal HALF_UP agar akumulasi multi-segmen tetap akurat sebelum pembulatan akhir
             int numerator = computeNumerator(segStart, segEnd, periodStart, periodEnd, method, denominator, holidays);
             BigDecimal ratio = BigDecimal.valueOf(numerator)
                     .divide(BigDecimal.valueOf(denominator), 6, RoundingMode.HALF_UP);
@@ -79,6 +96,13 @@ public class ProrataCalculator {
         return applyFinalRounding(total, roundingMultiple);
     }
 
+    /**
+     * Membulatkan nominal akhir ke 0 desimal {@code HALF_UP} dan kelipatan tertentu (mis. Rp 100 atau Rp 1.000).
+     *
+     * @param value            nominal hasil perhitungan
+     * @param roundingMultiple kelipatan pembulatan (&lt;= 1 berarti tanpa kelipatan tambahan)
+     * @return nominal terbulatkan
+     */
     public BigDecimal applyFinalRounding(BigDecimal value, int roundingMultiple) {
         BigDecimal rounded = value.setScale(0, RoundingMode.HALF_UP);
         if (roundingMultiple <= 1) {

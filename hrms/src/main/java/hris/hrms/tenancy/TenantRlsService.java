@@ -61,6 +61,10 @@ public class TenantRlsService {
         });
     }
 
+    /**
+     * Menyetel {@code app.tenant_id} secara transaction-local ({@code is_local = true}) agar
+     * PostgreSQL Row-Level Security (RLS) otomatis mereset saat transaksi selesai dan aman untuk connection pool.
+     */
     private void setLocalTenantId(Long tenantId) {
         jdbcTemplate.queryForObject(
                 "SELECT set_config('app.tenant_id', ?, true)",

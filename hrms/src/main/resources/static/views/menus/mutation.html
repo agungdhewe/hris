@@ -1,17 +1,19 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Mutasi &amp; Penempatan</h1>
+            <div>
+                <h1>Mutasi &amp; Penempatan</h1>
+                <p class="menu-subtitle">Perpindahan unit, lokasi site, perusahaan penempatan &amp; kebijakan transisi approval</p>
+            </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">Kode</th>
-                    <th>Nama Karyawan</th>
+                    <th>Karyawan</th>
                     <th class="cell-center">Tipe Mutasi</th>
-                    <th class="cell-center">Tanggal Efektif</th>
-                    <th class="cell-center">Kebijakan Approval</th>
+                    <th class="cell-center d-none d-md-table-cell">Tanggal Efektif</th>
+                    <th class="cell-center d-none d-md-table-cell">Kebijakan Approval</th>
                     <th class="cell-center">Status</th>
                 </tr>
                 </thead>
@@ -23,11 +25,44 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="cell-center text-mono" data-field="employeeCode"></td>
-        <td><a href="#" class="grid-view-link" data-field="employeeName"></a></td>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="employeeCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="employeeName"></a>
+            </div>
+        </td>
         <td class="cell-center" data-field="mutationType"></td>
-        <td class="cell-center" data-field="effectiveDateFormatted"></td>
-        <td class="cell-center" data-field="pendingApprovalPolicy"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="effectiveDateFormatted"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="pendingApprovalPolicy"></td>
         <td class="cell-center"><span class="badge" data-field="status"></span></td>
     </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-label">Nama Karyawan</span>
+            <span class="detail-value" data-field="employeeName"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Kode Karyawan</span>
+            <span class="detail-value text-mono" data-field="employeeCode"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Tipe Mutasi</span>
+            <span class="detail-value" data-field="mutationType"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Tanggal Efektif</span>
+            <span class="detail-value" data-field="effectiveDateFormatted"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Kebijakan Approval Pending</span>
+            <span class="detail-value" data-field="pendingApprovalPolicy"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status</span>
+            <div><span class="badge" data-field="status"></span></div>
+        </div>
+    </div>
 </template>

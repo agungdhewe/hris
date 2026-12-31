@@ -7,7 +7,11 @@ import hris.hrms.masterpolicy.dto.MasterPolicyDtos.UiContextResponse;
 import hris.hrms.masterpolicy.dto.MasterPolicyDtos.UiUserSummary;
 import hris.hrms.masterpolicy.repository.MasterPolicyRepository;
 import hris.hrms.masterpolicy.repository.MasterPolicyRepository.UserUiInfo;
+import hris.hrms.rbac.dto.RbacDtos.MenuPermissionFlags;
+import hris.hrms.rbac.service.MenuPermissionService;
 import hris.hrms.tenancy.TenantRlsService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +29,7 @@ public class UiContextService {
     private final ModuleAccessService moduleAccessService;
     private final TenantRlsService tenantRlsService;
     private final HrisAppProperties properties;
+    private final @Nullable MenuPermissionService menuPermissionService;
 
     public UiContextService(
             MasterPolicyRepository repository,
@@ -32,10 +37,22 @@ public class UiContextService {
             TenantRlsService tenantRlsService,
             HrisAppProperties properties
     ) {
+        this(repository, moduleAccessService, tenantRlsService, properties, null);
+    }
+
+    @Autowired
+    public UiContextService(
+            MasterPolicyRepository repository,
+            ModuleAccessService moduleAccessService,
+            TenantRlsService tenantRlsService,
+            HrisAppProperties properties,
+            @Nullable MenuPermissionService menuPermissionService
+    ) {
         this.repository = Objects.requireNonNull(repository);
         this.moduleAccessService = Objects.requireNonNull(moduleAccessService);
         this.tenantRlsService = Objects.requireNonNull(tenantRlsService);
         this.properties = Objects.requireNonNull(properties);
+        this.menuPermissionService = menuPermissionService;
     }
 
     public UiContextResponse getUiContext(HrisSessionPrincipal actor, Long requestedCompanyId) {
@@ -45,6 +62,9 @@ public class UiContextService {
             UserUiInfo userInfo = repository.findUserUiInfo(actor.tenantId(), actor.userId());
             int siteCount = repository.countActiveSites(actor.tenantId());
             Map<String, Boolean> modules = moduleAccessService.getEnabledModules(actor.tenantId(), activeCompanyId);
+            Map<String, MenuPermissionFlags> menuPermissions = menuPermissionService != null
+                    ? menuPermissionService.getEffectiveMenuPermissions(actor.tenantId(), actor.roles())
+                    : Map.of();
 
             return new UiContextResponse(
                     properties.info().title(),
@@ -66,7 +86,8 @@ public class UiContextService {
                     allowedCompanies.size() > 1,
                     siteCount > 1,
                     modules,
-                    actor.roles()
+                    actor.roles(),
+                    menuPermissions
             );
         });
     }

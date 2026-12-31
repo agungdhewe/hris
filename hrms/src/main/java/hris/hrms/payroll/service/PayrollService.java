@@ -232,6 +232,20 @@ public class PayrollService {
         });
     }
 
+    /**
+     * Menghitung seluruh komponen gaji, BPJS, PPh 21, dan THP per karyawan pada satu {@code payroll_run}
+     * dengan tetap menjaga snapshot pajak/prorata sebelum status dikunci.
+     *
+     * @param actor          pengguna {@code PAYROLL_OFFICER} yang menjalankan kalkulasi
+     * @param runId          ID payroll run target
+     * @param request        opsi metode prorata, pembagi tetap, dan kelipatan pembulatan
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ipAddress      IP klien untuk audit log
+     * @param userAgent      User-Agent klien untuk audit log
+     * @return ringkasan run beserta daftar karyawan dan rincian baris komponen
+     * @throws ResourceNotFoundException jika run atau periode payroll tidak ditemukan
+     * @throws ConflictException         jika transisi status run tidak mengizinkan kalkulasi ulang
+     */
     public PayrollRunDetailResponse calculateRun(
             HrisSessionPrincipal actor,
             long runId,
@@ -421,7 +435,8 @@ public class PayrollService {
                                         taxRes.employeeDeductedTax(), BigDecimal.ZERO, null, null, actor.userId());
                             }
 
-                            // Non-negative THP enforcement by priority_order
+                            // Proteksi THP non-negatif: potongan wajib (BPJS + PPh 21) diprioritaskan lebih dulu,
+                            // lalu potongan sukarela diterapkan berurutan sesuai priority_order dan sisanya di-CARRY_FORWARD.
                             BigDecimal statutoryDed = bpjs.employeeTotal().add(taxRes.employeeDeductedTax().max(BigDecimal.ZERO));
                             BigDecimal availableForVoluntary = empGross.subtract(statutoryDed).max(BigDecimal.ZERO);
                             BigDecimal appliedVoluntary = BigDecimal.ZERO;
@@ -442,10 +457,11 @@ public class PayrollService {
                             BigDecimal totalDed = statutoryDed.add(appliedVoluntary);
                             BigDecimal netPay = empGross.subtract(totalDed);
                             if (taxRes.employeeDeductedTax().compareTo(BigDecimal.ZERO) < 0) {
-                                // Refund lebih bayar Desember
+                                // Refund lebih bayar pajak Desember ditambahkan langsung ke THP karyawan
                                 netPay = netPay.add(taxRes.employeeDeductedTax().abs());
                             }
 
+                            // Fallback tax_office_id ke KPP Kantor Pusat bila site_id null (mode Payroll Only) atau belum di-override (P-23)
                             long taxOfficeId = repository.resolveTaxOfficeId(actor.tenantId(), emp.employerCompanyId(), emp.siteId());
                             String snapJson = toJson(Map.of(
                                     "scheme", taxRes.schemeUsed(),
@@ -490,6 +506,21 @@ public class PayrollService {
         });
     }
 
+    /**
+     * Mengunci {@code payroll_run} ({@code CALCULATED -> LOCKED}) dengan row lock {@code FOR UPDATE}
+     * pada {@code payroll_period} untuk mencegah TOCTOU terhadap mutasi harian ({@code C-04}),
+     * serta menegakkan {@code HARD_BLOCK} exit clearance untuk final payroll ({@code P-11}).
+     *
+     * @param actor          pengguna yang mengunci run
+     * @param runId          ID payroll run
+     * @param request        flag dan alasan override darurat (khusus {@code SYSTEM_ADMIN})
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ipAddress      IP klien
+     * @param userAgent      User-Agent klien
+     * @return data {@link PayrollRunRow} setelah berstatus {@code LOCKED}
+     * @throws ConflictException     jika exit clearance belum selesai tanpa override valid
+     * @throws AccessDeniedException jika non-{@code SYSTEM_ADMIN} mencoba override darurat
+     */
     public PayrollRunRow lockRun(
             HrisSessionPrincipal actor,
             long runId,
@@ -556,6 +587,19 @@ public class PayrollService {
         });
     }
 
+    /**
+     * Membuka kembali {@code payroll_run} berstatus {@code LOCKED} (belum {@code PAID}) menjadi {@code CALCULATED}
+     * beserta pembukaan periode {@code REGULAR} terkait, dengan kewajiban alasan &amp; audit trail ({@code P-08}).
+     *
+     * @param actor          pengguna {@code PAYROLL_OFFICER} yang melakukan reopen
+     * @param runId          ID payroll run
+     * @param request        alasan resmi reopen
+     * @param idempotencyKey kunci idempotensi mutasi
+     * @param ipAddress      IP klien
+     * @param userAgent      User-Agent klien
+     * @return data {@link PayrollRunRow} setelah dibuka kembali
+     * @throws ConflictException jika status run bukan {@code LOCKED}
+     */
     public PayrollRunRow reopenRun(
             HrisSessionPrincipal actor,
             long runId,

@@ -1,4 +1,16 @@
-import { apiFetch, clearButtonBusy, closeTopModal, pushModal, setButtonBusy, showToast } from '../core/ui.js';
+/**
+ * Modul Halaman Profil Saya (ui-shell-standards.md §3):
+ * - Ringkasan akun & perusahaan aktif
+ * - Upload foto profil (maks 2 MB, JPEG/PNG/WebP) & preview dialog
+ * - Switch Light / Dark Mode
+ * - Ganti password dengan validasi inline & aturan panjang per role
+ * - Aktivasi MFA TOTP & Logout terkonfirmasi
+ */
+
+import {
+    apiFetch, clearButtonBusy, closeTopModal, confirmAction, pushModal,
+    setButtonBusy, setFieldError, showToast, validateFormInline
+} from '../core/ui.js';
 import { applyBadge, getInitials } from '../core/format.js';
 import { initTheme } from '../core/theme.js';
 import { bindPasswordChecklist } from '../auth/password-policy.js';
@@ -7,6 +19,15 @@ const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const PRIVILEGED_ROLES = new Set(['SYSTEM_ADMIN', 'HR_ADMIN', 'PAYROLL_OFFICER']);
 
+/**
+ * Merender avatar profil pada halaman Profil Saya dan mengaktifkan interaksi klik/keyboard
+ * untuk pratinjau ukuran besar apabila user sudah memiliki foto profil.
+ *
+ * @param {HTMLElement|null} avatarEl Elemen avatar target.
+ * @param {string} fullName Nama lengkap user.
+ * @param {boolean} hasPhoto True jika user memiliki foto profil di RustFS.
+ * @param {string|number} [cacheBust=''] Parameter cache-busting setelah upload foto baru.
+ */
 function renderProfileAvatar(avatarEl, fullName, hasPhoto, cacheBust = '') {
     if (!avatarEl) {
         return;
@@ -97,11 +118,17 @@ function updateThemeLabel(labelEl) {
     labelEl.textContent = isDark ? 'Mode Gelap aktif' : 'Mode Terang aktif';
 }
 
+/**
+ * Memuat halaman self-service Profil Saya.
+ *
+ * @param {HTMLElement} containerEl Kontainer utama <main>.
+ * @param {Document} tplDoc Dokumen template HTML menu profile.
+ * @param {object} uiContext Konteks sesi aktif.
+ */
 export async function mountProfile(containerEl, tplDoc, uiContext) {
     const pageTpl = tplDoc.querySelector('template[data-tpl="page"]');
     containerEl.replaceChildren(pageTpl.content.cloneNode(true));
 
-    // Inisialisasi tombol switch tema & labelnya
     initTheme();
     const themeLabelEl = containerEl.querySelector('[data-slot="theme-label"]');
     const themeBtn = containerEl.querySelector('[data-action="toggle-theme"]');
@@ -112,11 +139,25 @@ export async function mountProfile(containerEl, tplDoc, uiContext) {
         });
     }
 
-    // Sinkronkan token CSRF ke form logout
     const csrfMeta = document.querySelector('meta[name="_csrf"]');
+    const logoutForm = containerEl.querySelector('[data-form="logout"]');
     const logoutCsrfInput = containerEl.querySelector('[data-slot="logout-csrf"]');
     if (csrfMeta && logoutCsrfInput) {
         logoutCsrfInput.value = csrfMeta.getAttribute('content') || '';
+    }
+    if (logoutForm) {
+        logoutForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const ok = await confirmAction({
+                title: 'Logout dari HRMS?',
+                message: 'Sesi aktif Anda akan diakhiri.',
+                confirmText: 'Keluar',
+                variant: 'danger'
+            });
+            if (ok) {
+                logoutForm.submit();
+            }
+        });
     }
 
     const avatarEl = containerEl.querySelector('[data-slot="profile-avatar"]');
@@ -195,22 +236,22 @@ export async function mountProfile(containerEl, tplDoc, uiContext) {
         isPasswordValid = bindPasswordChecklist(pwForm.elements.newPassword, checklistEl, minLen);
     }
 
-    // Upload Foto Profil
+    // Upload Foto Profil dengan validasi inline
     const photoForm = containerEl.querySelector('[data-form="photo"]');
     const photoBtn = containerEl.querySelector('[data-action="upload-photo"]');
     photoForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const file = photoForm.elements.file.files?.[0];
-        if (!file) {
-            showToast('Pilih file foto terlebih dahulu.', 'danger');
-            return;
-        }
-        if (file.size > MAX_PHOTO_BYTES) {
-            showToast('Ukuran foto maksimal 2 MB.', 'danger');
-            return;
-        }
-        if (file.type && !ALLOWED_PHOTO_TYPES.has(file.type)) {
-            showToast('Format foto harus JPEG, PNG, atau WebP.', 'danger');
+        const fileInput = photoForm.elements.file;
+        const file = fileInput.files?.[0];
+        if (!validateFormInline(photoForm, ({ setError }) => {
+            if (!file) {
+                setError(fileInput, 'Pilih file foto terlebih dahulu.');
+            } else if (file.size > MAX_PHOTO_BYTES) {
+                setError(fileInput, 'Ukuran foto maksimal 2 MB.');
+            } else if (file.type && !ALLOWED_PHOTO_TYPES.has(file.type)) {
+                setError(fileInput, 'Format foto harus JPEG, PNG, atau WebP.');
+            }
+        })) {
             return;
         }
 
@@ -229,7 +270,7 @@ export async function mountProfile(containerEl, tplDoc, uiContext) {
                 return;
             }
             photoForm.reset();
-            showToast('Foto profil berhasil diperbarui.', 'info');
+            showToast('Foto profil berhasil diperbarui.', 'success');
             window.dispatchEvent(new CustomEvent('hris:profile-photo-updated'));
             await loadProfile();
         } finally {
@@ -237,7 +278,7 @@ export async function mountProfile(containerEl, tplDoc, uiContext) {
         }
     });
 
-    // Ganti Password
+    // Ganti Password dengan validasi inline & fokus field error pertama
     const pwForm = containerEl.querySelector('[data-form="change-password"]');
     const pwBtn = containerEl.querySelector('[data-action="save-password"]');
     pwForm.addEventListener('submit', async (e) => {
@@ -245,18 +286,15 @@ export async function mountProfile(containerEl, tplDoc, uiContext) {
         const curInput = pwForm.elements.currentPassword;
         const newInput = pwForm.elements.newPassword;
         const confirmInput = pwForm.elements.confirmPassword;
-        [curInput, newInput, confirmInput].forEach((el) => el.classList.remove('is-invalid'));
 
-        if (!isPasswordValid()) {
-            newInput.classList.add('is-invalid');
-            newInput.focus();
-            showToast('Password baru belum memenuhi kebijakan keamanan.', 'danger');
-            return;
-        }
-        if (newInput.value !== confirmInput.value) {
-            confirmInput.classList.add('is-invalid');
-            confirmInput.focus();
-            showToast('Konfirmasi password tidak cocok.', 'danger');
+        if (!validateFormInline(pwForm, ({ setError }) => {
+            if (!isPasswordValid()) {
+                setError(newInput, 'Password baru belum memenuhi seluruh syarat keamanan.');
+            }
+            if (confirmInput.value && newInput.value !== confirmInput.value) {
+                setError(confirmInput, 'Konfirmasi password tidak cocok.');
+            }
+        })) {
             return;
         }
 
@@ -273,12 +311,14 @@ export async function mountProfile(containerEl, tplDoc, uiContext) {
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {
+                setFieldError(curInput, data.message || 'Gagal memperbarui password.');
+                curInput.focus();
                 showToast(data.message || 'Gagal memperbarui password.', 'danger');
                 return;
             }
             pwForm.reset();
             isPasswordValid();
-            showToast(data.message || 'Password berhasil diperbarui.', 'info');
+            showToast(data.message || 'Password berhasil diperbarui.', 'success');
         } finally {
             clearButtonBusy(pwBtn);
         }
@@ -310,6 +350,13 @@ export async function mountProfile(containerEl, tplDoc, uiContext) {
     mfaConfirmForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const codeInput = mfaConfirmForm.elements.code;
+        if (!validateFormInline(mfaConfirmForm, ({ setError }) => {
+            if (!/^[0-9]{6}$/.test(codeInput.value.trim())) {
+                setError(codeInput, 'Masukkan 6 digit angka OTP.');
+            }
+        })) {
+            return;
+        }
         setButtonBusy(mfaConfirmBtn, 'Memverifikasi...');
         try {
             const resp = await apiFetch('/api/v1/profile/mfa/enroll/confirm', {
@@ -318,12 +365,12 @@ export async function mountProfile(containerEl, tplDoc, uiContext) {
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {
-                codeInput.classList.add('is-invalid');
+                setFieldError(codeInput, data.message || 'Kode OTP tidak valid.');
                 codeInput.focus();
                 showToast(data.message || 'Kode OTP tidak valid.', 'danger');
                 return;
             }
-            showToast('MFA berhasil diaktifkan.', 'info');
+            showToast('MFA berhasil diaktifkan.', 'success');
             await loadProfile();
         } finally {
             clearButtonBusy(mfaConfirmBtn);

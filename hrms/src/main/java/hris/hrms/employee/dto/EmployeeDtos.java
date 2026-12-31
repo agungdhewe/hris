@@ -145,4 +145,40 @@ public record EmployeeDtos() {
             long sizeBytes,
             String scanStatus
     ) {}
+
+    public record AllowedSiteRow(
+            long id,
+            long tenantId,
+            long employmentId,
+            long siteId,
+            LocalDate validFrom,
+            LocalDate validTo,
+            boolean active
+    ) {}
+
+    public record UpsertAllowedSiteRequest(
+            @NotNull Long siteId,
+            @NotNull LocalDate validFrom,
+            LocalDate validTo
+    ) {}
+
+    public record AllowedCompanyRow(
+            long id,
+            long tenantId,
+            long employmentId,
+            long companyId,
+            LocalDate validFrom,
+            LocalDate validTo,
+            boolean active
+    ) {}
+
+    public record UpsertAllowedCompanyRequest(
+            @NotNull Long companyId,
+            @NotNull LocalDate validFrom,
+            LocalDate validTo
+    ) {}
+
+    public record DeactivateAllowedRelationRequest(
+            @NotBlank @Size(max = 500) String reason
+    ) {}
 }

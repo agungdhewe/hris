@@ -24,6 +24,13 @@ public class SessionRegistryService {
         this.redisTemplate = Objects.requireNonNull(redisTemplate);
     }
 
+    /**
+     * Mendaftarkan {@code sessionId} ke index sekunder Redis milik user agar pencabutan massal dapat dilakukan saat terminasi/reset password.
+     *
+     * @param tenantId  ID tenant user
+     * @param userId    ID akun user
+     * @param sessionId ID sesi Spring Session Redis
+     */
     public void registerSession(long tenantId, long userId, String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return;
@@ -33,6 +40,13 @@ public class SessionRegistryService {
         redisTemplate.expire(key, SESSION_INDEX_TTL);
     }
 
+    /**
+     * Menghapus satu {@code sessionId} dari index sekunder Redis saat user logout normal.
+     *
+     * @param tenantId  ID tenant user
+     * @param userId    ID akun user
+     * @param sessionId ID sesi yang berakhir
+     */
     public void unregisterSession(long tenantId, long userId, String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return;
@@ -40,11 +54,19 @@ public class SessionRegistryService {
         redisTemplate.opsForSet().remove(userSessionsKey(tenantId, userId), sessionId);
     }
 
+    /**
+     * Mencabut seluruh sesi aktif user secara instan lintas namespace {@code hrms} dan {@code ess} (C-01),
+     * dipanggil saat reset password, pembatalan onboarding, atau terminasi/exit karyawan.
+     *
+     * @param tenantId ID tenant user
+     * @param userId   ID akun user
+     */
     public void revokeAllUserSessions(long tenantId, long userId) {
         String key = userSessionsKey(tenantId, userId);
         Set<String> sessionIds = redisTemplate.opsForSet().members(key);
         if (sessionIds != null) {
             for (String sid : sessionIds) {
+                // Hapus kunci sesi utama dan kunci expires pada kedua namespace agar efek pencabutan langsung berlaku pada request berikutnya
                 redisTemplate.delete(HRMS_SESSION_PREFIX + sid);
                 redisTemplate.delete(HRMS_SESSION_PREFIX + "expires:" + sid);
                 redisTemplate.delete(ESS_SESSION_PREFIX + sid);

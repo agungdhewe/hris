@@ -1,17 +1,19 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Exit &amp; Clearance Karyawan</h1>
+            <div>
+                <h1>Exit &amp; Clearance Karyawan</h1>
+                <p class="menu-subtitle">Proses pengunduran diri/terminasi, sign-off aset unit &amp; pemeriksaan saldo cuti negatif</p>
+            </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">Kode</th>
-                    <th>Nama Karyawan</th>
+                    <th>Karyawan</th>
                     <th class="cell-center">Jenis Exit</th>
-                    <th class="cell-center">Hari Kerja Terakhir</th>
-                    <th class="cell-center">Cuti Negatif</th>
+                    <th class="cell-center d-none d-md-table-cell">Hari Kerja Terakhir</th>
+                    <th class="cell-center d-none d-md-table-cell">Cuti Negatif</th>
                     <th class="cell-center">Status</th>
                 </tr>
                 </thead>
@@ -23,11 +25,44 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="cell-center text-mono" data-field="employeeCode"></td>
-        <td><a href="#" class="grid-view-link" data-field="employeeName"></a></td>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="employeeCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="employeeName"></a>
+            </div>
+        </td>
         <td class="cell-center" data-field="exitType"></td>
-        <td class="cell-center" data-field="lastWorkingDayFormatted"></td>
-        <td class="cell-center" data-field="negativeLeaveLabel"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="lastWorkingDayFormatted"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="negativeLeaveLabel"></td>
         <td class="cell-center"><span class="badge" data-field="status"></span></td>
     </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-label">Nama Karyawan</span>
+            <span class="detail-value" data-field="employeeName"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Kode Karyawan</span>
+            <span class="detail-value text-mono" data-field="employeeCode"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Jenis Exit</span>
+            <span class="detail-value" data-field="exitType"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Hari Kerja Terakhir</span>
+            <span class="detail-value" data-field="lastWorkingDayFormatted"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status Cuti Negatif</span>
+            <span class="detail-value" data-field="negativeLeaveLabel"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status Clearance</span>
+            <div><span class="badge" data-field="status"></span></div>
+        </div>
+    </div>
 </template>

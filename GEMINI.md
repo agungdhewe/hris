@@ -46,7 +46,7 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 | :--- | :--- | :--- |
 | Bahasa Backend | **Java 25** | Manfaatkan fitur modern Java secara konsisten (lihat bagian 2.1). |
 | Framework Backend | **Spring Boot** | Versi minor/patch spesifik yang kompatibel penuh dengan Java 25 `[TBD / PERLU DISKUSI]`. |
-| Frontend | **Thymeleaf Shell (Hybrid) + HTML5, Vanilla CSS (responsive), Vanilla JS ES6+ Modular** | *Disepakati (pola 1-ke-1)*: Thymeleaf merender *shell* awal (`login`, `error`, `index`, CSRF meta, menu RBAC & *feature toggle*); seluruh konten menu menggunakan `<template data-tpl="...">` terpisah dari JS + `fetch()` JSON. Tanpa framework JS berat; mobile-first khusus `ess`. |
+| Frontend | **Thymeleaf Shell (Hybrid) + HTML5, Bootstrap 5.3+ & Bootstrap Icons (aset lokal CSP-safe di `static/css/vendor/` dan `static/js/vendor/`), Vanilla CSS override (`app.css`), dan Vanilla JS ES6+ Modular** | *Disepakati (pola 1-ke-1)*: Thymeleaf merender *shell* awal (`login`, `error`, `index`, CSRF meta, menu RBAC & *feature toggle*); seluruh konten menu menggunakan `<template data-tpl="...">` terpisah dari JS + `fetch()` JSON. Tanpa framework JS eksternal seperti React/Vue/Angular; **CDN eksternal dilarang** karena CSP `SecurityConfig` membatasi `default-src`/`script-src`/`style-src`/`font-src` ke `'self'`. Mobile-first khusus `ess`. |
 | Database Relasional | **PostgreSQL 18** | *Disepakati (`P-01`)*: 1 cluster PostgreSQL 18, schema `hrms` & `ess` terpisah dengan DB user *least-privilege* tanpa query lintas schema. |
 | Cache / Session / Lock | **Redis** | Session/token revocation, caching master data, rate limiting, dan/atau distributed lock (`[TBD / PERLU DISKUSI]`: peran pasti Redis vs DB lock). |
 | Object Storage | **RustFS** | Penyimpanan dokumen sensitif (KTP, KK, foto profil, dokumen SP, lampiran izin, slip gaji PDF, dll.). Kompatibilitas S3 API `[TBD / PERLU DISKUSI]`. |
@@ -61,37 +61,36 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
 - Jaga *null type safety* pada kode Java (gunakan `Objects.requireNonNull(...)`, `Optional.ofNullable(...)`, atau `@NonNull`/`@Nullable` saat memanggil API Spring Data JPA seperti `save`, `findById`, `deleteById`, dan `existsById`).
 
 ### 2.2 Konvensi Frontend — Hybrid Thymeleaf Shell & Modular 1-ke-1 *(Disepakati)*
-- **Pembagian Render (Hybrid)**:
-  - **Thymeleaf (server)** hanya merender *shell* awal (`login.html`, `error.html`, dan kerangka `index.html`: navbar, sidebar yang sudah tersaring RBAC & *feature toggle*, konteks sesi ringan seperti `company_count`, serta `<meta>` **CSRF token**).
-  - **Browser (Vanilla JS ES6+)** merender seluruh konten menu (grid, filter, form, Dialog View, Dialog Edit, workflow) via `fetch()` JSON ke endpoint backend.
-- **Pemisahan 1-ke-1 HTML & JS (tanpa inline HTML di JS)**:
-  - Markup per menu disimpan di `src/main/resources/static/views/menus/<namaMenu>.html` menggunakan `<template data-tpl="...">` (`filter`, `actions`, `view`, `detail`, `form`, `modal`, `col-*`).
-  - Logika bisnis, event handler, dan `fetch()` per menu disimpan di `src/main/resources/static/js/menus/<namaMenu>.js` (ES Modules `import`/`export`, `const`/`let`, tanpa `var`).
-  - Helper bersama di `static/js/core/`: `template.js` (`renderTemplate`, `renderList`, `fillForm`), `format.js` (formatter lintas menu; formatter spesifik menu lewat hook `formatCell(...)`), dan `ui.js` (*searchable combobox*, dialog, toast).
-  - Helper `fetch()` wajib otomatis menyertakan header **CSRF token** dari `<meta>` dan menangani respons `401` (redirect ke `/login`).
-- **Keamanan & Aksesibilitas**:
-  - Gunakan HTML5 semantik & atribut aksesibilitas dasar (`aria-*`, `label`, fokus keyboard), serta Vanilla CSS Custom Properties (`:root`) dengan `flex`/`grid`.
-  - **Dilarang** memakai `innerHTML`, `outerHTML`, `insertAdjacentHTML`, atau `document.write` untuk data dari API/input user; gunakan `textContent`, `new Option(...)`, atau escaping via `template.js`.
-  - Tidak ada inline script atau inline event handler yang bertentangan dengan CSP.
+- **Acuan Detail Terpusat**: [`docs/hrms/ui-shell-standards.md`](docs/hrms/ui-shell-standards.md) (shell, header, profil, 8 dashboard role), [`docs/hrms/ui-grid-dialog-standards.md`](docs/hrms/ui-grid-dialog-standards.md) (token skala Light/Dark, grid, Dialog View ↔ Edit), dan [`docs/hrms/menu-matrix.md`](docs/hrms/menu-matrix.md) (18 menu & Dynamic RBAC).
+- **Pembagian Render (Hybrid) & Pemisahan 1-ke-1**:
+  - **Thymeleaf (server)** hanya merender *shell* awal (`login.html`, `error.html`, `reset-password.html`, `mfa-*.html`, `onboarding.html`, dan kerangka `index.html` + `<meta>` **CSRF token**).
+  - **Browser (Vanilla JS ES6+)** merender seluruh konten menu via `fetch()` JSON. Markup per menu di `static/views/menus/<namaMenu>.html` (`<template data-tpl="...">`) dan logika ES Module di `static/js/menus/<namaMenu>.js` (`import`/`export`, `const`/`let`, tanpa `var` atau inline HTML).
+  - **Helper Core Wajib Pakai (`static/js/core/`)** — jangan membuat modal/validasi/skeleton manual baru:
+    - `ui.js`: `apiFetch` (auto-CSRF + redirect `401` → `/login`), `showToast` (`top-center`), `confirmAction`, `promptReasonDialog` (alasan audit wajib), `setButtonBusy`/`clearButtonBusy`, `validateFormInline`/`setFieldError`, `createSearchableCombobox` (keyboard `ArrowUp`/`Down`/`Enter`/`Esc`), `renderPagination`, dan *Modal Stack*.
+    - `crudDialog.js`: `openCrudFlow` (siklus Dialog View ↔ Edit satu *backdrop* persisten, *dirty guard*, drag/resize/maximize desktop, full-screen `< 768px`).
+    - `dashboardLoader.js`: *zero-layout-shift skeleton*, `AbortController` saat pindah menu/perusahaan, `IntersectionObserver` widget `LAZY`, dan retry lokal per widget.
+    - `template.js` (`renderTemplate`, `renderList`, `renderGridState`, `fillForm`), `format.js` (`applyBadge`, formatter angka/tanggal/masking), dan `theme.js` (`data-bs-theme="light|dark"`).
+- **Token Skala Visual, Tema Light/Dark & Anti-Regresi CSS (`app.css`)**:
+  - Aset **Bootstrap 5.3+ & Bootstrap Icons** wajib disajikan lokal dari `static/css/vendor/` & `static/js/vendor/` (**dilarang CDN eksternal**).
+  - **Hierarki Surface & Ketenangan Visual**: permukaan kartu/tabel/sidebar/modal (`--color-surface`) wajib **1 tingkat lebih terang dari kanvas (`--color-bg`)** baik di Light (`#ffffff` di atas `#f4f6f9`) maupun Dark (`#1c2026` di atas `#14171c`, bukan hitam pekat `#000`). Gunakan warna aksen primer **hanya** untuk aksi primer, menu aktif, tautan utama, dan focus ring; **hindari** *zebra-striping* tabel atau banjir badge berwarna.
+  - **Proporsi Kunci**: body/kontrol **`14px` (`0.875rem`, lh `1.5`)**, meta/header tabel `12.5–13px`, judul halaman `20–22px` semibold, angka KPI `24–28px` `tabular-nums`, **dilarang teks `< 12px`**; icon `16–18px`; tinggi kontrol `~37px` desktop (`>= 44×44 px` pada layar `< 768px` / `pointer: coarse` di `hrms` maupun `ess`); radius `8px` kontrol & `12px` card/modal; card padding `16–20px`, gap panel `16px`, gap form `12px`, transisi `150–200ms` (hormati `prefers-reduced-motion`).
+  - **Anti-Duplikasi CSS**: perubahan gaya di `app.css` wajib memperbarui token/selektor kanonik yang ada — **dilarang** menumpuk blok override duplikat di akhir file.
+- **Keamanan CSP & Aksesibilitas**:
+  - Gunakan HTML5 semantik (`aria-*`, `label`, fokus keyboard).
+  - **Dilarang** memakai `innerHTML`, `outerHTML`, `insertAdjacentHTML`, atau `document.write` untuk data API/input user (pakai `textContent` / `new Option(...)` / `template.js`).
+  - **Patuh CSP Ketat (`script-src 'self'; style-src 'self'`)**: dilarang inline `<script>`, inline event handler (`onclick=...`), atribut HTML `style="..."`, maupun `setAttribute('style', ...)`.
 - **Standar Grid, Dialog View & Dialog Edit (`hrms`)**:
-  - **Grid**: tanpa kolom aksi; akses **View/Detail** ditaruh sebagai hyperlink (`grid-view-link`) pada kolom nama/judul utama (opsional *row click*). Perataan kolom:
-    - Kolom single **status (badge)**, **checkbox**, dan **integer/jumlah (`sum`/count)**: **rata tengah (`text-align: center`)**.
-    - Kolom **desimal / uang**: **rata kanan (`text-align: right`)**, **tanpa simbol mata uang** di dalam sel (informasi mata uang cukup di header kolom bila diperlukan).
-  - **Dialog View**: tombol **Edit** & aksi workflow (**Approve**, **Minta Revisi** [`REQUEST_REVISION` → status `NEED_REVISION`], **Reject**) di **bawah tengah** footer sesuai status & RBAC (`Approve` = *success*, `Edit` = *primary/secondary*, `Minta Revisi` = *warning/outline*, `Reject` = *danger/outline*). **Minta Revisi** & **Reject** wajib alasan/catatan untuk audit trail. Tutup lewat ikon `×`, `Esc`, atau klik *backdrop* (tanpa tombol Close di bawah kanan).
-  - **Dialog Edit**: **Edit** mengganti modal aktif tanpa kedipan *backdrop* (hormati `prefers-reduced-motion`). Tombol **Hapus** di kiri bawah (wajib konfirmasi; disembunyikan saat *Create* / tanpa izin); **Batal** & **Simpan** di kanan bawah. Saat **Simpan**: disable + indikator *"Menyimpan..."* → simpan ke server → refresh grid → tutup dialog (jika error `400`/`409`, tetap buka & tampilkan error). Proteksi form *dirty* saat keluar/*backdrop*.
-  - **Filter Collapsible & Paginasi Mobile**: panel filter default terlipat dengan badge jumlah filter aktif; paginasi mobile (`< 768px`) ringkas 1 baris (`rows/page`, rentang kompak, `<` / `>`).
-  - **Master Bervolume Besar**: dilarang memakai `<select>` biasa tanpa pencarian untuk `Employee`, `Company/Client`, `Site`, `Unit`, `Position`, `Shift`, `PayGroup`, dan `PayrollComponent`; wajib gunakan ***searchable combobox***.
-- **Standar Interaksi, Konfirmasi & UX**:
-  - **Konfirmasi Custom**: semua aksi penting/destruktif (`Delete`, `Reject`, `Minta Revisi`, `Approve` batch/kritis, `Cancel`, `Lock/Reopen Payroll`, `Publish Slip`, `Revoke Akses Exit`) wajib memakai **custom dialog konfirmasi** (dilarang `window.alert()` / `window.confirm()`). Untuk aksi berdampak besar (`Lock Payroll`, `Reopen`, `Publish Slip`), tampilkan ringkasan dampak sebelum eksekusi.
-  - **Busy / Loading State Seragam**: seluruh tombol proses mutasi (`Save`, `Approve`, `Reject`, `Minta Revisi`, `Delete`, `Lock`, `Reopen`, `Publish`, `Upload`, `Clock-IN/OUT`) saat diklik wajib di-**disable** (beserta tombol lain yang berkonflik), ganti teks menjadi progres (*"Menyimpan..."*, *"Memproses..."*, *"Menghapus..."*, *"Mengunggah..."*), set `aria-busy="true"`, dan ubah **`cursor: wait`**. Jika gagal (`400`/`409`/`500`/timeout), kembalikan tombol & kursor ke normal tanpa menutup dialog.
-  - **Toast Notification**: wajib diposisikan di **atas tengah (`top-center`)** layar (bukan di pinggir agar selalu terlihat). Pesan sukses otomatis hilang ~3–5 detik; pesan error tetap tampil sampai ditutup pengguna.
-  - **Validasi Inline & State Layar**: tandai field error langsung dan fokus ke field error pertama; sediakan indikator *loading* saat memuat data serta *empty state* ramah (+ tombol *Reset Filter* bila hasil pencarian kosong).
-  - **Keyboard, Modal Stack & Mobile Touch**: dikelola terpusat di `static/js/core/ui.js`:
-    - **`Ctrl+S` / `Cmd+S`**: `preventDefault()`, memicu tombol **Simpan** pada dialog paling atas yang aktif dalam mode *Create/Edit* dan tidak sedang *disabled/busy*.
-    - **`Esc` (*Modal Stack*)**: menutup **hanya lapisan paling atas** (prioritas: tutup dropdown *searchable combobox* terbuka dulu → hormati konfirmasi *"Buang perubahan?"* bila form *dirty* → tutup dialog teratas sehingga kembali ke dialog sebelumnya).
-    - Kembalikan fokus ke pemicu setelah dialog ditutup, `aria-label` untuk tombol ikon, target sentuh minimal **`44×44 px`** di `ess`, serta tombol **Coba Lagi** saat jaringan putus/timeout (aman berkat `Idempotency-Key`).
-- **Adaptasi `ess` (Mobile-First)**: tetap menggunakan pemisahan 1-ke-1 HTML/JS yang sama, namun tampilan list & dialog pada layar `< 768px` memakai layout *card* / *bottom sheet* / *full-screen dialog* (bukan hanya modal desktop).
-- **UI Adaptif 4 Skenario**: bila `tenant` hanya memiliki 1 `company`, sembunyikan *picker* `Company/Client`; modul yang nonaktif lewat *feature toggle* (mis. mode *Payroll Only*) tidak ditampilkan di sidebar.
+  - **App-Shell**: tinggi `100dvh`, `navbar-dark` (judul+versi di kiri desktop, *company switcher* di tengah, identitas **Profil Saya** di **pojok kanan**, tanpa tombol tema/logout/judul menu di header), 3-zona sidebar sticky (`68px` collapsible `>= 1200px`, offcanvas `< 1200px`).
+  - **Grid**: tanpa kolom tombol aksi; akses **View/Detail** via `.grid-view-link` pada sel komposit utama (`.cell-composite`), sembunyikan kolom sekunder di mobile dengan `d-none d-md-table-cell`. Status badge/checkbox/integer **rata tengah**; desimal/uang **rata kanan (`tabular-nums`) tanpa simbol mata uang** di dalam sel.
+  - **Dialog View ↔ Dialog Edit (`openCrudFlow`)**: dimensi proporsional & identik di kedua mode (`860×740 px` default, `1140×840 px` untuk `size: 'wide'`, `100vw × 100dvh` di `< 768px`) tanpa kedipan *backdrop*.
+    - **View**: tombol `Edit` & workflow (`Approve` *success*, `Minta Revisi` [`REQUEST_REVISION` → `NEED_REVISION`] *warning-outline*, `Reject` *danger-outline*) di **bawah tengah** footer; `Minta Revisi`/`Reject`/penonaktifan wajib alasan audit (`promptReasonDialog`). Tanpa tombol Close di bawah kanan.
+    - **Edit/Create**: form 2 kolom responsif (`.form-grid`), `Hapus/Nonaktifkan` di kiri bawah (mode Edit + izin), `Batal` & `Simpan` di kanan bawah. Master bervolume besar (`Employee`, `Company`, `Site`, `Unit`, `Position`, `Shift`, `PayGroup`, `PayrollComponent`) wajib memakai ***searchable combobox***.
+  - **Filter & Paginasi**: filter default terlipat dengan badge jumlah filter aktif; paginasi `< 768px` ringkas 1 baris (`1–20 · Hal 1`, `rows/page`, `<` / `>`).
+- **Standar Interaksi, Keyboard & Verifikasi Visual**:
+  - **Konfirmasi & Busy State**: dilarang `window.alert()`/`confirm()`/`prompt()` (tampilkan ringkasan dampak sebelum `Lock/Reopen/Publish Payroll`). Saat mutasi berjalan (`setButtonBusy`): disable tombol + tombol berkonflik, ubah label progres, `aria-busy="true"`, `cursor: wait`; pulihkan tanpa menutup dialog bila gagal (`400`/`409`/`500`).
+  - **Validasi Inline & State Layar**: tandai field error inline (`validateFormInline` + pemetaan `field_errors[]`) dan langsung fokus ke field error pertama; tabel/widget wajib memiliki state loading, empty (+ **Reset Filter**), dan error (+ **Coba Lagi**).
+  - **Keyboard & Fokus**: `Ctrl+S`/`Cmd+S` memicu **Simpan** pada dialog aktif; `Esc` menutup **hanya layer teratas** (*combobox* → konfirmasi *dirty* → Dialog Edit kembali ke View / Dialog View ke Grid → popover/offcanvas) lalu mengembalikan fokus ke pemicu.
+  - **Adaptasi `ess` & UI Adaptif**: `ess` wajib mewarisi token Light/Dark & helper `core/` yang sama dengan komponen mobile-first (*card*/*bottom sheet*/*full-screen dialog*). Sembunyikan picker perusahaan bila `company_count <= 1` dan sembunyikan menu yang nonaktif di `module_toggle`. Setiap perubahan UI signifikan wajib dicek pada **4 kondisi**: *Desktop Light, Desktop Dark, Mobile Portrait (`390×844`), dan alur Dialog View → Edit/Form*.
 
 ### 2.3 Konvensi Database, Single Source of Truth & Flyway *(Disepakati)*
 - **Lokasi migration terpusat (`shared-db/`)** sebagai *Single Source of Truth* aktual dengan isolasi per schema/DB user:
@@ -120,6 +119,20 @@ Satu codebase/sistem wajib mampu mendukung **4 skenario implementasi**: (1) 1 pe
   - **Query & Pool Hygiene**: wajib `spring.jpa.open-in-view=false` dan dilarang `findAll()` tanpa paginasi pada tabel bervolume besar (`employee`, `attendance_log`, `payroll_line`, `audit_log`).
   - **Testcontainers PostgreSQL 18**: integration test skema/RLS/trigger wajib berjalan di PostgreSQL asli (dilarang menggantinya dengan H2).
   - **Kontrak Error Seragam**: gunakan satu `ApiErrorResponse` di `contracts/` (`code`, `message`, `correlation_id`, `field_errors[]`) lintas `hrms`/`ess`/`openapi`.
+
+### 2.5 Standar Dokumentasi & Komentar Kode *(Disepakati)*
+- **Format standar**:
+  - **Backend (Java 25)**: gunakan **Javadoc (`/** ... */`)** pada setiap `class`, `record`, `interface`, `enum`, dan *method* publik/domain penting (sertakan `@param`, `@return`, `@throws` untuk API/service non-trivial).
+  - **Frontend (Vanilla JS ES6+)**: gunakan **JSDoc (`/** ... */`)** pada fungsi ekspor (`export function`), helper di `static/js/core/`, serta *handler* alur penting di `static/js/menus/*.js`.
+- **Prinsip utama (*Explain WHY, not WHAT*)**: jelaskan **alasan bisnis, dasar aturan/regulasi, *edge case*, dan efek samping** — jangan menulis komentar redundan yang hanya mengulang nama kode.
+- **Area HRIS yang wajib diberi komentar inline pada baris kode penting**:
+  1. **Pajak PPh 21**: referensi aturan (mis. TER bulanan PP 58/2023, Pasal 17 Desember/akhir), agregasi bruto/bonus/THR, `GROSS`/`NETT`/`GROSS_UP`/`MIX`, PTKP, dan pembulatan.
+  2. **Gaji, Prorata & BPJS**: rumus prorata (termasuk *mid-month split*), urutan prioritas potongan & proteksi THP non-negatif (`CARRY_FORWARD`), *cap* upah BPJS, dan fallback `tax_office_id`.
+  3. **Lembur & Timesheet / Absensi**: rumus lembur, shift lintas hari (`is_cross_day` & `BY_SHIFT_WORK_DATE`), `grace_mode` (`FULL`/`EXCESS_ONLY`), aturan istirahat (`DEDUCT_EXCESS`/`DEDUCT_ACTUAL`/`MISSING_BREAK_IN`), `MISSING_OUT`, *cooldown*, dan validasi `allowed_site`.
+  4. **Cuti, Approval & SLA**: potong/refund saldo, `ADVANCE_LEAVE`, matriks kompatibilitas (`P-04`), `NEED_REVISION`, `BACKDATE`, eskalasi `OVERDUE`, dan delegasi non-transitif.
+  5. **Keamanan, RLS & Konkurensi**: `SET LOCAL app.tenant_id`, pola `SECURITY DEFINER` + `app.lookup_token_hash` (`V7`), `pg_advisory_xact_lock`, row lock `FOR UPDATE`/`FOR SHARE` (`C-04`), enkripsi/`blind_index`, guardrail anti-lockout `roleAccess`, dan mitigasi XSS/CSRF/IDOR.
+  6. **State Machine & Efek Samping**: syarat transisi status (`payroll_period`, `payroll_run`, `leave_request`), `HARD_BLOCK` exit clearance + *override* `SYSTEM_ADMIN`, dan *instant revocation* session Redis.
+- **Bahasa**: Bahasa Indonesia ringkas & konsisten (istilah teknis, kode enum, dan nama variabel tetap apa adanya). Dilarang menulis secret/password/data PII asli di dalam komentar.
 
 ---
 

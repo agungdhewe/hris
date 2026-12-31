@@ -1,0 +1,78 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <div>
+                <h1>Perusahaan &amp; Klien</h1>
+                <p class="menu-subtitle">Entitas hukum internal, perusahaan klien penempatan &amp; hierarki organisasi</p>
+            </div>
+            <div class="menu-actions">
+                <button type="button" class="btn btn-primary" data-action="new-company">Tambah Perusahaan</button>
+            </div>
+        </div>
+
+        <div class="table-wrap table-grid-scroll">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Perusahaan</th>
+                    <th class="cell-center d-none d-md-table-cell">Tipe</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="row">
+    <tr>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="companyCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="name"></a>
+            </div>
+        </td>
+        <td class="cell-center d-none d-md-table-cell"><span class="badge" data-field="companyType"></span></td>
+        <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
+    </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="stack-panel">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">Tipe Entitas</span>
+                <div><span class="badge" data-field="companyType"></span></div>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Status</span>
+                <div><span class="badge" data-field="statusLabel"></span></div>
+            </div>
+        </div>
+        <div>
+            <span class="detail-label">Struktur Organisasi (Hierarki)</span>
+            <div class="org-tree-box" data-slot="org-tree"></div>
+        </div>
+    </div>
+</template>
+
+<template data-tpl="edit-form">
+    <form data-form="company" class="form-grid" novalidate>
+        <div class="form-field">
+            <label for="comp-code">Kode Perusahaan</label>
+            <input id="comp-code" name="companyCode" type="text" maxlength="50" placeholder="mis. CMP-HQ" required>
+        </div>
+        <div class="form-field">
+            <label for="comp-type">Tipe Perusahaan</label>
+            <select id="comp-type" name="companyType" required>
+                <option value="INTERNAL">INTERNAL</option>
+                <option value="CLIENT">CLIENT</option>
+            </select>
+        </div>
+        <div class="form-field form-field-full">
+            <label for="comp-name">Nama Perusahaan</label>
+            <input id="comp-name" name="name" type="text" maxlength="150" placeholder="Nama resmi entitas perusahaan" required>
+        </div>
+    </form>
+</template>

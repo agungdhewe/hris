@@ -1,0 +1,87 @@
+<template data-tpl="page">
+    <section class="menu-section">
+        <div class="menu-header">
+            <div>
+                <h1>Struktur Organisasi &amp; Jabatan</h1>
+                <p class="menu-subtitle">Hierarki unit organisasi (parent → child) &amp; master jabatan per perusahaan</p>
+            </div>
+            <div class="menu-actions">
+                <button type="button" class="btn btn-outline" data-action="new-position">Tambah Jabatan</button>
+                <button type="button" class="btn btn-primary" data-action="new-unit">Tambah Unit</button>
+            </div>
+        </div>
+
+        <div class="card" data-slot="company-filter-card" hidden>
+            <div class="form-field">
+                <label>Perusahaan (1 Struktur = 1 Perusahaan)</label>
+                <div data-slot="company-filter-combo"></div>
+            </div>
+        </div>
+
+        <article class="card stack-form">
+            <h2>Hierarki Unit Organisasi</h2>
+            <div class="org-tree-box" data-slot="org-tree"></div>
+        </article>
+
+        <h2 class="section-heading">Daftar Jabatan (Job Position)</h2>
+        <div class="table-wrap">
+            <table class="data-grid">
+                <thead>
+                <tr>
+                    <th>Jabatan</th>
+                    <th class="cell-center">Grade</th>
+                    <th class="cell-center">Status</th>
+                </tr>
+                </thead>
+                <tbody data-slot="position-rows"></tbody>
+            </table>
+        </div>
+    </section>
+</template>
+
+<template data-tpl="position-row">
+    <tr>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="positionCode"></span>
+                <span data-field="name"></span>
+            </div>
+        </td>
+        <td class="cell-center text-mono" data-field="gradeCode"></td>
+        <td class="cell-center"><span class="badge" data-field="statusLabel"></span></td>
+    </tr>
+</template>
+
+<template data-tpl="unit-form">
+    <form data-form="unit" class="form-grid" novalidate>
+        <div class="form-field form-field-full">
+            <label>Induk Unit (Opsional)</label>
+            <div data-slot="parent-combo"></div>
+        </div>
+        <div class="form-field">
+            <label for="unit-code">Kode Unit</label>
+            <input id="unit-code" name="unitCode" type="text" maxlength="50" placeholder="mis. DIV-OPS" required>
+        </div>
+        <div class="form-field">
+            <label for="unit-name">Nama Unit</label>
+            <input id="unit-name" name="name" type="text" maxlength="150" placeholder="Nama divisi / departemen" required>
+        </div>
+    </form>
+</template>
+
+<template data-tpl="position-form">
+    <form data-form="position" class="form-grid" novalidate>
+        <div class="form-field">
+            <label for="pos-code">Kode Jabatan</label>
+            <input id="pos-code" name="positionCode" type="text" maxlength="50" placeholder="mis. POS-MGR" required>
+        </div>
+        <div class="form-field">
+            <label for="pos-grade">Grade (Opsional)</label>
+            <input id="pos-grade" name="gradeCode" type="text" maxlength="30" placeholder="mis. G4">
+        </div>
+        <div class="form-field form-field-full">
+            <label for="pos-name">Nama Jabatan</label>
+            <input id="pos-name" name="name" type="text" maxlength="150" placeholder="Nama jabatan resmi" required>
+        </div>
+    </form>
+</template>

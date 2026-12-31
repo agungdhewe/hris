@@ -1,17 +1,19 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Penggajian, Pajak PPh 21 &amp; Slip Gaji</h1>
+            <div>
+                <h1>Penggajian, Pajak PPh 21 &amp; Slip Gaji</h1>
+                <p class="menu-subtitle">Eksekusi payroll run, kalkulasi PPh 21 TER / Pasal 17, penguncian periode &amp; publikasi slip</p>
+            </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">Kode Run</th>
-                    <th class="cell-center">Tipe</th>
+                    <th>Payroll Run</th>
                     <th class="cell-center">Karyawan</th>
-                    <th class="cell-right">Total Bruto (IDR)</th>
-                    <th class="cell-right">Total Potongan (IDR)</th>
+                    <th class="cell-right d-none d-md-table-cell">Total Bruto (IDR)</th>
+                    <th class="cell-right d-none d-md-table-cell">Total Potongan (IDR)</th>
                     <th class="cell-right">Total THP (IDR)</th>
                     <th class="cell-center">Status</th>
                 </tr>
@@ -24,7 +26,7 @@
                 <div class="modal-header">
                     <h2 data-slot="confirm-title">Konfirmasi Aksi Payroll</h2>
                 </div>
-                <p data-slot="confirm-summary"></p>
+                <p class="text-secondary-calm" data-slot="confirm-summary"></p>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline" data-action="cancel-confirm">Batal</button>
                     <button type="button" class="btn btn-primary" data-action="proceed-confirm">Lanjutkan</button>
@@ -36,12 +38,49 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="cell-center"><a href="#" class="grid-view-link text-mono" data-field="runCode"></a></td>
-        <td class="cell-center" data-field="runType"></td>
-        <td class="cell-center" data-field="employeeCount"></td>
-        <td class="cell-right" data-field="totalGrossFormatted"></td>
-        <td class="cell-right" data-field="totalDeductionFormatted"></td>
+        <td>
+            <div class="cell-composite">
+                <a href="#" class="grid-view-link text-mono" data-action="view" data-field="runCode"></a>
+                <span class="cell-desc" data-field="runType"></span>
+            </div>
+        </td>
+        <td class="cell-center" data-field="employeeCountFormatted"></td>
+        <td class="cell-right d-none d-md-table-cell" data-field="totalGrossFormatted"></td>
+        <td class="cell-right d-none d-md-table-cell" data-field="totalDeductionFormatted"></td>
         <td class="cell-right" data-field="totalNetFormatted"></td>
         <td class="cell-center"><span class="badge" data-field="status"></span></td>
     </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-label">Kode Run</span>
+            <span class="detail-value text-mono" data-field="runCode"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Tipe Run</span>
+            <span class="detail-value" data-field="runType"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status</span>
+            <div><span class="badge" data-field="status"></span></div>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Jumlah Karyawan</span>
+            <span class="detail-value" data-field="employeeCountFormatted"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Total Bruto (IDR)</span>
+            <span class="detail-value text-mono" data-field="totalGrossFormatted"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Total Potongan (IDR)</span>
+            <span class="detail-value text-mono" data-field="totalDeductionFormatted"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Total Take Home Pay (IDR)</span>
+            <span class="detail-value text-mono" data-field="totalNetFormatted"></span>
+        </div>
+    </div>
 </template>

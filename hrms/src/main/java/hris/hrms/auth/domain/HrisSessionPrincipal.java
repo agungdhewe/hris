@@ -1,5 +1,6 @@
 package hris.hrms.auth.domain;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.List;
 import java.util.Objects;
@@ -16,6 +17,9 @@ public record HrisSessionPrincipal(
         boolean mfaVerified,
         boolean mfaEnrollmentRequired
 ) implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public HrisSessionPrincipal {
         Objects.requireNonNull(tenantCode, "tenantCode must not be null");

@@ -1,11 +1,11 @@
 /**
- * Loader Dashboard per role dengan lazy loading per widget:
- * 1. Fetch manifest ringan dari GET /api/v1/dashboard?companyId=...
- * 2. Render skeleton placeholder untuk semua widget sejak awal
+ * Loader Dashboard per role dengan pola zero-layout-shift skeleton & lazy loading per widget:
+ * 1. Render skeleton kartu widget secara instan (tanpa teks loading sementara yang menggeser layout).
+ * 2. Fetch manifest ringan dari GET /api/v1/dashboard?companyId=...
  * 3. Widget priority HIGH -> fetch paralel ke GET /api/v1/dashboard/widgets/{widgetKey}?companyId=...
- * 4. Widget priority LAZY -> fetch saat masuk viewport via IntersectionObserver
- * 5. AbortController membatalkan request berjalan saat pindah menu / ganti company
- * 6. Isolasi error & retry per widget (kegagalan 1 widget tidak menjatuhkan halaman)
+ * 4. Widget priority LAZY -> fetch saat mendekati viewport via IntersectionObserver.
+ * 5. AbortController membatalkan request berjalan saat pindah menu / ganti perusahaan.
+ * 6. Isolasi error & tombol "Coba Lagi" per widget (kegagalan 1 widget tidak menjatuhkan dashboard).
  */
 
 import { apiFetch, clearButtonBusy, setButtonBusy, showToast } from './ui.js';
@@ -14,6 +14,10 @@ import { applyBadge, formatInteger } from './format.js';
 let activeDashboardController = null;
 let activeObserver = null;
 
+/**
+ * Membatalkan seluruh request widget & manifest yang masih berjalan serta memutus
+ * IntersectionObserver aktif (dipanggil saat user ganti perusahaan atau pindah menu).
+ */
 export function abortActiveDashboardLoads() {
     if (activeObserver) {
         activeObserver.disconnect();
@@ -25,6 +29,7 @@ export function abortActiveDashboardLoads() {
     }
 }
 
+// Batalkan request tertunda agar data dari company/menu sebelumnya tidak menimpa tampilan baru.
 window.addEventListener('hris:company-changed', abortActiveDashboardLoads);
 window.addEventListener('hris:navigate-menu', abortActiveDashboardLoads);
 
@@ -68,7 +73,7 @@ function renderWidgetData(bodyEl, widgetMeta, payload) {
         if (items.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'text-muted';
-            empty.textContent = data?.emptyMessage || 'Belum ada data untuk ditampilkan.';
+            empty.textContent = data?.emptyMessage || 'Belum ada item yang memerlukan perhatian.';
             bodyEl.appendChild(empty);
             return;
         }
@@ -85,11 +90,13 @@ function renderWidgetData(bodyEl, widgetMeta, payload) {
             title.className = 'highlight-title';
             title.textContent = item.title || item.label || '-';
 
-            const sub = document.createElement('span');
-            sub.className = 'highlight-subtitle';
-            sub.textContent = item.subtitle || item.description || '';
-
-            main.append(title, sub);
+            main.appendChild(title);
+            if (item.subtitle || item.description) {
+                const sub = document.createElement('span');
+                sub.className = 'highlight-subtitle';
+                sub.textContent = item.subtitle || item.description;
+                main.appendChild(sub);
+            }
             li.appendChild(main);
 
             if (item.status || item.badge) {
@@ -100,10 +107,18 @@ function renderWidgetData(bodyEl, widgetMeta, payload) {
                 li.appendChild(badge);
             }
 
-            if (item.menuId || widgetMeta.menuId) {
-                const targetMenu = item.menuId || widgetMeta.menuId;
-                li.classList.add('grid-view-link');
+            const targetMenu = item.menuId || widgetMeta.menuId;
+            if (targetMenu) {
+                li.classList.add('is-interactive');
+                li.tabIndex = 0;
+                li.setAttribute('role', 'button');
                 li.addEventListener('click', () => navigateToMenu(targetMenu));
+                li.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigateToMenu(targetMenu);
+                    }
+                });
             }
             ul.appendChild(li);
         }
@@ -111,7 +126,8 @@ function renderWidgetData(bodyEl, widgetMeta, payload) {
         return;
     }
 
-    // Default: KPI metric widget
+    // Default: KPI metric widget (26px tabular-nums)
+    const topBlock = document.createElement('div');
     const valRow = document.createElement('div');
     valRow.className = 'kpi-value-row';
 
@@ -129,26 +145,38 @@ function renderWidgetData(bodyEl, widgetMeta, payload) {
         applyBadge(badge, data.variant || badgeText);
         valRow.appendChild(badge);
     }
-    bodyEl.appendChild(valRow);
+    topBlock.appendChild(valRow);
 
     if (data?.subtext || data?.unit || data?.description) {
-        const sub = document.createElement('span');
+        const sub = document.createElement('p');
         sub.className = 'kpi-subtext';
         sub.textContent = data.subtext || data.unit || data.description;
-        bodyEl.appendChild(sub);
+        topBlock.appendChild(sub);
     }
+    bodyEl.appendChild(topBlock);
 
     const targetMenu = data?.menuId || widgetMeta.menuId;
     if (targetMenu) {
+        const actWrap = document.createElement('div');
+        actWrap.className = 'widget-action-row';
         const link = document.createElement('button');
         link.type = 'button';
         link.className = 'btn btn-outline btn-sm';
-        link.textContent = 'Buka Menu';
+        link.textContent = 'Lihat Detail';
         link.addEventListener('click', () => navigateToMenu(targetMenu));
-        bodyEl.appendChild(link);
+        actWrap.appendChild(link);
+        bodyEl.appendChild(actWrap);
     }
 }
 
+/**
+ * Memuat dashboard berbasis role dengan skeleton-first tanpa layout shift dan lazy loading per widget.
+ *
+ * @param {HTMLElement} containerEl Kontainer utama <main>.
+ * @param {Document} tplDoc Dokumen HTML template milik dashboard role terkait.
+ * @param {object} uiContext Konteks sesi (activeCompanyId, allowedCompanies, roles, enabledModules).
+ * @param {{ roleLabel: string, defaultWidgets?: Array<object>, quickLinks?: Array<object> }} config Konfigurasi fallback per role.
+ */
 export async function mountLazyDashboard(containerEl, tplDoc, uiContext, config) {
     abortActiveDashboardLoads();
     const controller = new AbortController();
@@ -172,6 +200,7 @@ export async function mountLazyDashboard(containerEl, tplDoc, uiContext, config)
     const companies = Array.isArray(uiContext?.allowedCompanies) ? uiContext.allowedCompanies : [];
     const activeCompany = companies.find((c) => c.id === uiContext?.activeCompanyId) || companies[0];
     if (subtitleEl) {
+        subtitleEl.classList.add('menu-subtitle');
         subtitleEl.textContent = [activeCompany?.name, config.roleLabel].filter(Boolean).join(' · ');
     }
 
@@ -224,7 +253,47 @@ export async function mountLazyDashboard(containerEl, tplDoc, uiContext, config)
         }
     }
 
-    function mountWidgetSkeletons(widgets) {
+    function createWidgetSkeletonCard(widget) {
+        const key = widget.key || widget.widgetKey || '';
+        const card = document.createElement('article');
+        card.className = 'widget-card';
+        if (widget.wide || widget.type === 'list') {
+            card.classList.add('is-wide');
+        }
+        if (key) {
+            card.dataset.widgetKey = key;
+        }
+
+        const header = document.createElement('div');
+        header.className = 'widget-header';
+        const title = document.createElement('h2');
+        title.className = 'widget-title';
+        title.textContent = widget.title || widget.label || key;
+        header.appendChild(title);
+
+        const skeletonEl = createSkeletonElement();
+        const bodySlotEl = document.createElement('div');
+        bodySlotEl.className = 'widget-body';
+        bodySlotEl.hidden = true;
+
+        const errorSlotEl = document.createElement('div');
+        errorSlotEl.className = 'widget-error';
+        errorSlotEl.hidden = true;
+
+        const errorTextEl = document.createElement('span');
+        errorTextEl.textContent = 'Gagal memuat widget.';
+
+        const retryWidgetBtn = document.createElement('button');
+        retryWidgetBtn.type = 'button';
+        retryWidgetBtn.className = 'btn btn-outline btn-sm';
+        retryWidgetBtn.textContent = 'Coba Lagi';
+
+        errorSlotEl.append(errorTextEl, retryWidgetBtn);
+        card.append(header, skeletonEl, bodySlotEl, errorSlotEl);
+        return { card, skeletonEl, bodySlotEl, errorSlotEl, errorTextEl, retryWidgetBtn };
+    }
+
+    function mountWidgetSkeletons(widgets, shouldFetch = true) {
         widgetGridEl.replaceChildren();
         const highWidgets = [];
         const lazyWidgets = [];
@@ -234,54 +303,17 @@ export async function mountLazyDashboard(containerEl, tplDoc, uiContext, config)
             if (!key) {
                 continue;
             }
+            const cardState = createWidgetSkeletonCard(widget);
+            widgetGridEl.appendChild(cardState.card);
 
-            const card = document.createElement('article');
-            card.className = 'widget-card';
-            if (widget.wide || widget.type === 'list') {
-                card.classList.add('is-wide');
-            }
-            card.dataset.widgetKey = key;
-
-            const header = document.createElement('div');
-            header.className = 'widget-header';
-            const title = document.createElement('h2');
-            title.className = 'widget-title';
-            title.textContent = widget.title || widget.label || key;
-            header.appendChild(title);
-
-            if (widget.priority) {
-                const prioBadge = document.createElement('span');
-                prioBadge.className = 'badge badge-neutral';
-                prioBadge.textContent = String(widget.priority).toUpperCase();
-                header.appendChild(prioBadge);
+            if (!shouldFetch) {
+                continue;
             }
 
-            const skeletonEl = createSkeletonElement();
-            const bodySlotEl = document.createElement('div');
-            bodySlotEl.className = 'widget-body';
-            bodySlotEl.hidden = true;
-
-            const errorSlotEl = document.createElement('div');
-            errorSlotEl.className = 'widget-error';
-            errorSlotEl.hidden = true;
-
-            const errorTextEl = document.createElement('span');
-            errorTextEl.textContent = 'Gagal memuat widget.';
-
-            const retryWidgetBtn = document.createElement('button');
-            retryWidgetBtn.type = 'button';
-            retryWidgetBtn.className = 'btn btn-outline btn-sm';
-            retryWidgetBtn.textContent = 'Coba Lagi';
-
-            errorSlotEl.append(errorTextEl, retryWidgetBtn);
-            card.append(header, skeletonEl, bodySlotEl, errorSlotEl);
-            widgetGridEl.appendChild(card);
-
-            const cardState = { card, skeletonEl, bodySlotEl, errorSlotEl, errorTextEl, retryWidgetBtn };
-            retryWidgetBtn.addEventListener('click', async () => {
-                setButtonBusy(retryWidgetBtn, 'Memuat...');
+            cardState.retryWidgetBtn.addEventListener('click', async () => {
+                setButtonBusy(cardState.retryWidgetBtn, 'Memuat...');
                 await fetchAndRenderWidget(widget, cardState);
-                clearButtonBusy(retryWidgetBtn);
+                clearButtonBusy(cardState.retryWidgetBtn);
             });
 
             const isLazy = String(widget.priority || 'HIGH').toUpperCase() === 'LAZY';
@@ -292,14 +324,16 @@ export async function mountLazyDashboard(containerEl, tplDoc, uiContext, config)
             }
         }
 
-        // HIGH priority widgets: fetch paralel
+        if (!shouldFetch) {
+            return;
+        }
+
         if (highWidgets.length > 0) {
             Promise.allSettled(
                 highWidgets.map(({ widget, cardState }) => fetchAndRenderWidget(widget, cardState))
             );
         }
 
-        // LAZY priority widgets: IntersectionObserver
         if (lazyWidgets.length > 0) {
             if ('IntersectionObserver' in window) {
                 const stateMap = new Map();
@@ -331,9 +365,14 @@ export async function mountLazyDashboard(containerEl, tplDoc, uiContext, config)
     }
 
     async function loadManifest() {
-        loadingEl.hidden = false;
+        // Zero layout shift: langsung tampilkan struktur kartu skeleton seukuran widget asli sejak frame pertama.
+        if (loadingEl) {
+            loadingEl.hidden = true;
+        }
         errorEl.hidden = true;
-        bodyEl.hidden = true;
+        bodyEl.hidden = false;
+        renderQuickLinks(config.quickLinks || []);
+        mountWidgetSkeletons(config.defaultWidgets || [], false);
 
         const query = uiContext?.activeCompanyId ? `?companyId=${uiContext.activeCompanyId}` : '';
         try {
@@ -346,19 +385,21 @@ export async function mountLazyDashboard(containerEl, tplDoc, uiContext, config)
             if (signal.aborted) {
                 return;
             }
+            const defaultMetaMap = new Map((config.defaultWidgets || []).map((w) => [w.key, w]));
             const widgets = Array.isArray(manifest?.widgets) && manifest.widgets.length > 0
-                ? manifest.widgets
+                ? manifest.widgets.map((w) => {
+                    const fallback = defaultMetaMap.get(w.widgetKey || w.key) || {};
+                    return { ...fallback, ...w, key: w.widgetKey || w.key };
+                })
                 : (config.defaultWidgets || []);
 
             renderQuickLinks(manifest?.quickLinks);
-            loadingEl.hidden = true;
-            bodyEl.hidden = false;
-            mountWidgetSkeletons(widgets);
+            mountWidgetSkeletons(widgets, true);
         } catch (err) {
             if (err?.name === 'AbortError' || signal.aborted) {
                 return;
             }
-            loadingEl.hidden = true;
+            bodyEl.hidden = true;
             if (errorMsgEl) {
                 errorMsgEl.textContent = err?.message || 'Terjadi gangguan koneksi saat memuat dashboard.';
             }

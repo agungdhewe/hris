@@ -3,16 +3,12 @@
         <div class="menu-header">
             <div>
                 <h1>Dashboard Supervisor Klien</h1>
-                <p class="text-muted" data-slot="dashboard-subtitle">Operasional penempatan tenaga kerja (Work Company)</p>
+                <p class="menu-subtitle" data-slot="dashboard-subtitle">Operasional penempatan tenaga kerja (Work Company)</p>
             </div>
             <div class="menu-actions">
-                <span class="badge badge-info">OPERASIONAL</span>
+                <span class="badge badge-neutral">OPERASIONAL</span>
                 <button type="button" class="btn btn-outline btn-sm" data-action="refresh">Muat Ulang</button>
             </div>
-        </div>
-
-        <div data-slot="loading-state" class="card">
-            <p class="text-muted">Memuat manifest dashboard supervisor...</p>
         </div>
 
         <div data-slot="error-state" class="empty-state" hidden>
@@ -21,10 +17,10 @@
             <button type="button" class="btn btn-primary" data-action="retry">Coba Lagi</button>
         </div>
 
-        <div data-slot="dashboard-body" class="menu-section" hidden>
+        <div data-slot="dashboard-body" class="menu-section">
             <div class="widget-grid" data-slot="widget-grid"></div>
 
-            <article class="card">
+            <article class="card quick-links-card">
                 <h2>Akses Cepat Operasional</h2>
                 <div class="quick-links-grid" data-slot="quicklinks-grid"></div>
             </article>

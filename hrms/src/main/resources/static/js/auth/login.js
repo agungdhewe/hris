@@ -53,6 +53,11 @@ function createEyeIcon(visible) {
     return svg;
 }
 
+/**
+ * Memperbarui ikon mata dan atribut aksesibilitas pada tombol show/hide password.
+ *
+ * @param {boolean} visible True jika password sedang ditampilkan sebagai plain text.
+ */
 function updatePasswordToggle(visible) {
     if (!togglePasswordBtn) {
         return;
@@ -74,6 +79,10 @@ if (togglePasswordBtn && passwordEl) {
     });
 }
 
+/**
+ * Memulihkan tenantCode dan username dari localStorage jika "Ingat saya" sebelumnya dicentang.
+ * Password tidak pernah dipulihkan/disimpan di storage browser demi keamanan (andalkan autofill browser).
+ */
 function restoreRemembered() {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -108,6 +117,7 @@ if (formEl) {
 
     formEl.addEventListener('submit', () => {
         try {
+            // Simpan hanya tenantCode dan username; dilarang menyimpan password di localStorage/cookie.
             if (rememberEl && rememberEl.checked) {
                 const payload = {
                     tenantCode: tenantEl ? tenantEl.value.trim() : '',

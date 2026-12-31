@@ -166,6 +166,20 @@ public record MasterPolicyDtos() {
 
     public record CompanySummary(long id, String code, String name) {}
 
+    public record OrgUnitNode(
+            long id,
+            Long parentUnitId,
+            String unitCode,
+            String name,
+            boolean active,
+            List<OrgUnitNode> children
+    ) {}
+
+    public record CompanyDetailResponse(
+            hris.hrms.masterpolicy.domain.MasterPolicyModels.CompanyRow company,
+            List<OrgUnitNode> orgUnits
+    ) {}
+
     public record UiUserSummary(
             String username,
             String fullName,
@@ -188,6 +202,7 @@ public record MasterPolicyDtos() {
             boolean showCompanyPicker,
             boolean showSitePicker,
             Map<String, Boolean> enabledModules,
-            List<String> roles
+            List<String> roles,
+            Map<String, hris.hrms.rbac.dto.RbacDtos.MenuPermissionFlags> menuPermissions
     ) {}
 }

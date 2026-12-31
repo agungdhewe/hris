@@ -161,4 +161,70 @@ public class EmployeeController {
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .body(csv);
     }
+
+    @GetMapping("/{employmentId}/allowed-sites")
+    public List<AllowedSiteRow> listAllowedSites(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("employmentId") long employmentId
+    ) {
+        return employeeService.listAllowedSites(actor, employmentId);
+    }
+
+    @PostMapping("/{employmentId}/allowed-sites")
+    public ResponseEntity<AllowedSiteRow> addAllowedSite(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("employmentId") long employmentId,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody UpsertAllowedSiteRequest request,
+            HttpServletRequest http
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(employeeService.addAllowedSite(actor, employmentId, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent")));
+    }
+
+    @PostMapping("/{employmentId}/allowed-sites/{allowedSiteId}/deactivate")
+    public ResponseEntity<Void> deactivateAllowedSite(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("employmentId") long employmentId,
+            @PathVariable("allowedSiteId") long allowedSiteId,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody DeactivateAllowedRelationRequest request,
+            HttpServletRequest http
+    ) {
+        employeeService.deactivateAllowedSite(actor, employmentId, allowedSiteId, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent"));
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{employmentId}/allowed-companies")
+    public List<AllowedCompanyRow> listAllowedCompanies(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("employmentId") long employmentId
+    ) {
+        return employeeService.listAllowedCompanies(actor, employmentId);
+    }
+
+    @PostMapping("/{employmentId}/allowed-companies")
+    public ResponseEntity<AllowedCompanyRow> addAllowedCompany(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("employmentId") long employmentId,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody UpsertAllowedCompanyRequest request,
+            HttpServletRequest http
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(employeeService.addAllowedCompany(actor, employmentId, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent")));
+    }
+
+    @PostMapping("/{employmentId}/allowed-companies/{allowedCompanyId}/deactivate")
+    public ResponseEntity<Void> deactivateAllowedCompany(
+            @AuthenticationPrincipal HrisSessionPrincipal actor,
+            @PathVariable("employmentId") long employmentId,
+            @PathVariable("allowedCompanyId") long allowedCompanyId,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody DeactivateAllowedRelationRequest request,
+            HttpServletRequest http
+    ) {
+        employeeService.deactivateAllowedCompany(actor, employmentId, allowedCompanyId, request, idempotencyKey, http.getRemoteAddr(), http.getHeader("User-Agent"));
+        return ResponseEntity.noContent().build();
+    }
 }

@@ -1,59 +1,49 @@
-# Draft Kerangka Manual Book — HRMS (Back-Office)
+# Manual Book Pengguna — HRMS (Back-Office)
 
-> **Target Pengguna**: Tim HR (`HR Admin`), Tim Payroll (`Payroll Officer`), Atasan/Manajer (akses back-office jika ada), `Auditor`, dan `System Admin`.  
-> **Tujuan**: Panduan praktis langkah-demi-langkah penggunaan aplikasi **HRMS** untuk operasional sehari-hari.  
-> **Status**: Draft Kerangka (belum termasuk *screenshot*).
+Selamat datang di **Manual Book HRMS (Human Resource Management System)**. Panduan ini disusun untuk membantu pengguna non-teknis—mulai dari Tim HR, Tim Payroll, Atasan/Manajer, PIC Unit, Pengawas Klien, Auditor, hingga Admin Sistem—dalam mengoperasikan aplikasi HRMS sehari-hari secara aman dan tepat.
 
 ---
 
-## Bab 1. Pengenalan & Akses Awal
-1.1. Tentang Aplikasi HRMS  
-1.2. Cara Login & Autentikasi (termasuk MFA untuk peran berprivilese tinggi)  
-1.3. Mengenal Tampilan Utama (Navbar, Sidebar, Pemilih Perusahaan/Site jika multi-company)  
-1.4. Cara Menggunakan Tabel Data (Grid), Pencarian, Filter, & Paginasi  
-1.5. Cara Menggunakan Dialog View, Dialog Edit, & Konfirmasi Aksi  
+## Daftar Isi
 
-## Bab 2. Pengaturan Master Data & Kebijakan (`master-org` & `master-policy`)
-2.1. Mengelola Perusahaan, Site/Cabang, & Kantor Pajak (`tax_office`)  
-2.2. Mengelola Struktur Organisasi (Unit & Jabatan)  
-2.3. Mengelola Kalender Kerja & Hari Libur Nasional/Perusahaan  
-2.4. Mengelola Kebijakan Cuti, Absensi, Toleransi Keterlambatan, & Parameter Payroll  
-2.5. Mengelola Undangan & Akun Pengguna (`user-invitations`)  
+1. **[Bab 1: Memulai & Navigasi Dasar](01-memulai.md)**  
+   Cara login (termasuk *Ingat Saya*), lupa/reset password, aktivasi MFA, navigasi header & *Company Switcher*, sidebar sticky (pencarian menu, Dashboard, Logout), tampilan mobile, serta halaman **Profil Saya** (foto profil, mode gelap/terang, ganti password, MFA).
+2. **[Bab 2: Dashboard & Peran Pengguna (Role)](02-dashboard-dan-role.md)**  
+   Penjelasan ringkas 8 peran (*role*) pengguna, batasan wewenang masing-masing peran, serta gambaran Dashboard khusus per role.
+3. **[Bab 3: Karyawan & Siklus Hidup](03-karyawan-dan-siklus-hidup.md)**  
+   Panduan menu Manajemen Karyawan, Onboarding Karyawan, Karier & Promosi, Mutasi & Penempatan, Surat Peringatan (SP), serta Exit & Clearance.
+4. **[Bab 4: Waktu & Kehadiran](04-waktu-dan-kehadiran.md)**  
+   Panduan menu Shift & Jadwal Kerja, Absensi & Lembur, serta Cuti & Approval (termasuk alur *Approve*, *Minta Revisi*, dan *Reject*).
+5. **[Bab 5: Kompensasi & Payroll](05-kompensasi-dan-payroll.md)**  
+   Panduan menu Kompensasi & Benefit serta Penggajian & Pajak PPh 21 (TER, Pasal 17, *Lock/Reopen/Publish*, Slip Gaji PDF, Rekap KPP, dan Export Bank).
+6. **[Bab 6: Master Data, Pengaturan Sistem & Audit](06-master-sistem-dan-audit.md)**  
+   Panduan menu Master Organisasi & Lokasi, Kalender/Pay Group/Kebijakan (termasuk *Module Toggle*), Undangan Pengguna, serta Audit Log & Versioning.
+7. **[Bab 7: FAQ & Troubleshooting](07-faq-dan-troubleshooting.md)**  
+   Pertanyaan yang sering diajukan, arti pesan error umum (`400`, `403`, `409`, *timeout*), pintasan keyboard (`Ctrl+S`/`Cmd+S`, `Esc`), dan penanganan saat jaringan terputus.
 
-## Bab 3. Manajemen Karyawan & Onboarding
-3.1. Menambah & Mengelola Data Karyawan (`employee`: data pribadi, kontrak kerja, penempatan)  
-3.2. Mengelola Dokumen Sensitif Karyawan (KTP, KK, Foto Profil, dll.)  
-3.3. Proses Onboarding Karyawan Baru (`onboarding`: checklist pra-masuk, verifikasi dokumen, aset/akses)  
-3.4. Penanganan Rehire & Status *Bench/Idle* (khusus skenario *outsourcing*)  
+---
 
-## Bab 4. Shift & Absensi
-4.1. Membuat & Mengatur Jadwal Shift (`shift`, termasuk shift lintas hari & rotasi)  
-4.2. Memantau Data Absensi Harian (`attendance`: clock-in/out, keterlambatan, pulang cepat)  
-4.3. Melakukan Koreksi Absensi & Rekonsiliasi  
-4.4. Mengelola Data Lembur (`overtime`)  
+## Cara Menggunakan Manual Ini
 
-## Bab 5. Cuti & Izin (`leave`)
-5.1. Mengelola Jenis Cuti & Saldo Awal  
-5.2. Memantau Pengajuan Cuti/Izin dari Karyawan  
-5.3. Proses Persetujuan (*Approve*, *Minta Revisi*, *Reject*) di Back-Office  
-5.4. Penyesuaian Saldo Cuti & Cuti *Advance*  
+- **Ikuti langkah bernomor** (`1, 2, 3...`) untuk setiap alur kerja utama seperti menambah data, mengubah data, menghapus, menyetujui pengajuan, atau mengekspor laporan.
+- Perhatikan kotak informasi khusus:
+  - **NOTE (`Catatan`)**: informasi tambahan atau perilaku bawaan sistem.
+  - **TIP (`Tips`)**: cara cepat atau praktik terbaik agar pekerjaan lebih efisien.
+  - **WARNING (`Peringatan`)**: aturan penting atau aksi berdampak besar yang tidak dapat dibatalkan dengan mudah.
 
-## Bab 6. Pergerakan Karier, Mutasi, Surat Peringatan & Exit
-6.1. Mencatat Riwayat Karier (`career`: promosi, demosi, perubahan status kerja)  
-6.2. Mengelola Mutasi Unit/Lokasi/Jabatan/Atasan (`mutation`)  
-6.3. Mengelola Surat Peringatan (`disciplinary`: penerbitan, masa berlaku, dampak)  
-6.4. Proses Resign/Terminasi & *Exit Clearance* (`exit-clearance`: checklist lintas departemen hingga final)  
+---
 
-## Bab 7. Kompensasi, Benefit & Payroll
-7.1. Mengatur Komponen Kompensasi & Benefit Karyawan (`compensation-benefit`)  
-7.2. Menjalankan Siklus Payroll (`payroll`: kalkulasi, pengecekan hasil, penyesuaian/rapel)  
-7.3. Mengunci Periode Payroll (*Lock Period*) & Finalisasi  
-7.4. Menerbitkan Slip Gaji (*Publish Slip*)  
+## Peta Peran Pengguna (Role)
 
-## Bab 8. Audit Log & Riwayat Perubahan (`audit-log`)
-8.1. Memantau Aktivitas & Perubahan Data Sensitif  
-8.2. Memfilter & Mengekspor Laporan Audit  
+Aplikasi HRMS membagi hak akses ke dalam **8 peran (role)** utama agar setiap pengguna hanya melihat dan mengerjakan data sesuai tanggung jawabnya:
 
-## Lampiran
-- Daftar Istilah (Glosarium)  
-- FAQ & Pemecahan Masalah Umum (Kendala Login, Data Tidak Muncul, Error Simpan)
+| Peran (Role) | Fokus Utama |
+| :--- | :--- |
+| **`SYSTEM_ADMIN`** | Pengelolaan sistem penuh, pengaturan modul aktif (*module toggle*), undangan role sensitif, dan *override* darurat. |
+| **`HR_ADMIN`** | Operasional HR harian: data karyawan, onboarding, karier, mutasi, SP, exit clearance, shift, absensi, cuti, dan struktur organisasi. |
+| **`PAYROLL_OFFICER`** | Pengelolaan kompensasi, komponen gaji, *pay group*, perhitungan payroll, PPh 21, penerbitan slip gaji, dan export bank. |
+| **`AUDITOR`** | Pemantauan *read-only* (hanya baca) terhadap seluruh log audit dan data HR/Payroll tanpa hak mengubah data. |
+| **`MANAGER`** | Persetujuan cuti tim, pemantauan tugas onboarding/exit clearance unit, serta melihat riwayat karier/mutasi tim. |
+| **`UNIT_PIC`** | Penyelesaian tugas onboarding dan *sign-off* item exit clearance yang ditugaskan ke unit kerjanya. |
+| **`CLIENT_SUPERVISOR`** | Pengawasan operasional karyawan penempatan (*outsourcing*) di perusahaan klien (shift, absensi, exit clearance klien) tanpa akses data gaji/PII sensitif. |
+| **`EMPLOYEE`** | Melihat jadwal shift, absensi/pengajuan cuti pribadi, serta mengakses halaman Profil Saya. |

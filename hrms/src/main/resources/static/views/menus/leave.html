@@ -1,17 +1,19 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Cuti, Izin &amp; Workflow Approval</h1>
+            <div>
+                <h1>Cuti, Izin &amp; Workflow Approval</h1>
+                <p class="menu-subtitle">Pengajuan cuti/izin, pemeriksaan saldo &amp; persetujuan berjenjang</p>
+            </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">ID</th>
-                    <th class="cell-center">ID Karyawan</th>
-                    <th class="cell-center">Tipe</th>
-                    <th class="cell-center">Tanggal</th>
-                    <th class="cell-center">Hari</th>
+                    <th>Pengajuan</th>
+                    <th class="cell-center d-none d-md-table-cell">ID Karyawan</th>
+                    <th class="cell-center">Rentang Tanggal</th>
+                    <th class="cell-center d-none d-md-table-cell">Durasi (Hari)</th>
                     <th class="cell-center">Status</th>
                 </tr>
                 </thead>
@@ -23,11 +25,48 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="cell-center text-mono" data-field="id"></td>
-        <td class="cell-center text-mono" data-field="employmentId"></td>
-        <td class="cell-center" data-field="requestKind"></td>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="codeLabel"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="requestKind"></a>
+            </div>
+        </td>
+        <td class="cell-center text-mono d-none d-md-table-cell" data-field="employmentId"></td>
         <td class="cell-center" data-field="dateRange"></td>
-        <td class="cell-center" data-field="totalDays"></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="totalDays"></td>
         <td class="cell-center"><span class="badge" data-field="status"></span></td>
     </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-label">ID Pengajuan</span>
+            <span class="detail-value text-mono" data-field="codeLabel"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">ID Karyawan</span>
+            <span class="detail-value text-mono" data-field="employmentId"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Jenis Pengajuan</span>
+            <span class="detail-value" data-field="requestKind"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status Saat Ini</span>
+            <div><span class="badge" data-field="status"></span></div>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Rentang Tanggal</span>
+            <span class="detail-value" data-field="dateRange"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Total Hari</span>
+            <span class="detail-value" data-field="totalDaysLabel"></span>
+        </div>
+        <div class="detail-item form-field-full">
+            <span class="detail-label">Alasan / Keterangan</span>
+            <span class="detail-value" data-field="reasonLabel"></span>
+        </div>
+    </div>
 </template>

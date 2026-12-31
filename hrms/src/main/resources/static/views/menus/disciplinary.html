@@ -1,17 +1,19 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Surat Peringatan (Disciplinary)</h1>
+            <div>
+                <h1>Surat Peringatan (Disciplinary)</h1>
+                <p class="menu-subtitle">Pencatatan tindakan disiplin, masa berlaku aktif &amp; kedaluwarsa otomatis</p>
+            </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th class="cell-center">Kode</th>
-                    <th>Nama Karyawan</th>
+                    <th>Karyawan</th>
                     <th class="cell-center">Level</th>
-                    <th class="cell-center">Berlaku</th>
-                    <th>Alasan</th>
+                    <th class="cell-center d-none d-md-table-cell">Masa Berlaku</th>
+                    <th class="d-none d-md-table-cell">Alasan</th>
                     <th class="cell-center">Status</th>
                 </tr>
                 </thead>
@@ -23,11 +25,44 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="cell-center text-mono" data-field="employeeCode"></td>
-        <td><a href="#" class="grid-view-link" data-field="employeeName"></a></td>
-        <td class="cell-center"><span class="badge badge-warning" data-field="levelCode"></span></td>
-        <td class="cell-center" data-field="periodRange"></td>
-        <td data-field="reason"></td>
+        <td>
+            <div class="cell-composite">
+                <span class="cell-code" data-field="employeeCode"></span>
+                <a href="#" class="grid-view-link" data-action="view" data-field="employeeName"></a>
+            </div>
+        </td>
+        <td class="cell-center"><span class="badge" data-field="levelCode"></span></td>
+        <td class="cell-center d-none d-md-table-cell" data-field="periodRange"></td>
+        <td class="d-none d-md-table-cell" data-field="reason"></td>
         <td class="cell-center"><span class="badge" data-field="status"></span></td>
     </tr>
+</template>
+
+<template data-tpl="view-body">
+    <div class="detail-grid">
+        <div class="detail-item">
+            <span class="detail-label">Nama Karyawan</span>
+            <span class="detail-value" data-field="employeeName"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Kode Karyawan</span>
+            <span class="detail-value text-mono" data-field="employeeCode"></span>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Level SP</span>
+            <div><span class="badge" data-field="levelCode"></span></div>
+        </div>
+        <div class="detail-item">
+            <span class="detail-label">Status</span>
+            <div><span class="badge" data-field="status"></span></div>
+        </div>
+        <div class="detail-item form-field-full">
+            <span class="detail-label">Masa Berlaku</span>
+            <span class="detail-value" data-field="periodRange"></span>
+        </div>
+        <div class="detail-item form-field-full">
+            <span class="detail-label">Alasan Penerbitan</span>
+            <span class="detail-value" data-field="reason"></span>
+        </div>
+    </div>
 </template>

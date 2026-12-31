@@ -27,6 +27,12 @@ public class Pph21TaxCalculator {
     private final TaxReferenceRepository referenceRepository;
     private final Map<TaxCategory, Pph21CategoryStrategy> strategies = new EnumMap<>(TaxCategory.class);
 
+    /**
+     * Membuat instance mesin kalkulator PPh 21 dengan mendaftarkan seluruh strategy kategori pegawai.
+     *
+     * @param referenceRepository repositori tabel tarif pajak &amp; BPJS berbasis {@code effective_date}
+     * @param strategyList        daftar implementasi {@link Pph21CategoryStrategy} yang aktif
+     */
     public Pph21TaxCalculator(TaxReferenceRepository referenceRepository, List<Pph21CategoryStrategy> strategyList) {
         this.referenceRepository = Objects.requireNonNull(referenceRepository);
         for (Pph21CategoryStrategy s : strategyList) {
@@ -34,12 +40,28 @@ public class Pph21TaxCalculator {
         }
     }
 
+    /**
+     * Menghitung PPh 21 untuk satu input kalkulasi dengan memuat snapshot tarif sesuai tanggal efektif dan PTKP.
+     *
+     * @param input data penghasilan, kategori pajak, metode, dan akumulasi YTD/bulanan
+     * @return hasil kalkulasi PPh 21 (pajak terutang, tunjangan gross-up, beban perusahaan/karyawan, skema)
+     * @throws IllegalStateException jika strategy kategori pajak tidak ditemukan
+     */
     public TaxCalculationResult calculate(TaxCalculationInput input) {
         TaxTableSnapshot table = referenceRepository.loadTaxTable(input.effectiveDate(), input.ptkpStatus());
         return calculateWithSnapshot(input, table);
     }
 
+    /**
+     * Menghitung PPh 21 menggunakan {@link TaxTableSnapshot} yang sudah dimuat (menghindari query berulang saat batch payroll).
+     *
+     * @param input data penghasilan dan parameter pajak karyawan
+     * @param table snapshot tarif TER, Pasal 17, dan PTKP pada tanggal efektif
+     * @return hasil kalkulasi PPh 21
+     * @throws IllegalStateException jika strategy kategori pajak tidak tersedia
+     */
     public TaxCalculationResult calculateWithSnapshot(TaxCalculationInput input, TaxTableSnapshot table) {
+        // Fallback ke PERMANENT agar karyawan dengan kategori default tetap terhitung jika tidak ada override khusus
         Pph21CategoryStrategy strategy = strategies.getOrDefault(
                 input.taxCategory(),
                 strategies.get(TaxCategory.PERMANENT)
@@ -50,10 +72,24 @@ public class Pph21TaxCalculator {
         return strategy.calculate(input, table);
     }
 
+    /**
+     * Memuat snapshot tabel tarif PPh 21 berdasarkan {@code effectiveDate} dan kode PTKP.
+     *
+     * @param effectiveDate tanggal efektif periode/pembayaran pajak
+     * @param ptkpStatus    kode status PTKP (mis. TK/0, K/1)
+     * @return snapshot tabel tarif pajak dari database
+     */
     public TaxTableSnapshot loadSnapshot(LocalDate effectiveDate, String ptkpStatus) {
         return referenceRepository.loadTaxTable(effectiveDate, ptkpStatus);
     }
 
+    /**
+     * Menghitung iuran BPJS Kesehatan &amp; Ketenagakerjaan (JHT, JP, JKK, JKM) berdasarkan tarif dan batas atas/bawah DB.
+     *
+     * @param bpjsBasisSalary upah dasar perhitungan BPJS
+     * @param effectiveDate   tanggal efektif tarif BPJS
+     * @return rincian iuran porsi karyawan dan pemberi kerja (dibulatkan 0 desimal {@code HALF_UP})
+     */
     public BpjsCalculationResult calculateBpjs(BigDecimal bpjsBasisSalary, LocalDate effectiveDate) {
         if (bpjsBasisSalary == null || bpjsBasisSalary.compareTo(BigDecimal.ZERO) <= 0) {
             return new BpjsCalculationResult(
@@ -66,12 +102,15 @@ public class Pph21TaxCalculator {
 
         for (BpjsRateCapRef ref : refs) {
             BigDecimal basis = bpjsBasisSalary;
+            // Terapkan cap atas upah BPJS (mis. batas atas BPJS Kesehatan / JP) agar iuran tidak melebihi plafon regulasi
             if (ref.salaryCap() != null && basis.compareTo(ref.salaryCap()) > 0) {
                 basis = ref.salaryCap();
             }
+            // Terapkan floor bawah upah BPJS sesuai regulasi jika upah dasar di bawah batas minimum program
             if (ref.salaryFloor() != null && basis.compareTo(ref.salaryFloor()) < 0) {
                 basis = ref.salaryFloor();
             }
+            // Pembulatan 0 desimal HALF_UP per program sebelum dijumlahkan ke total iuran
             BigDecimal empAmt = basis.multiply(ref.employeeRate()).divide(HUNDRED, 0, RoundingMode.HALF_UP);
             BigDecimal erAmt = basis.multiply(ref.employerRate()).divide(HUNDRED, 0, RoundingMode.HALF_UP);
             switch (ref.programCode()) {

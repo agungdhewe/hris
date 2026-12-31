@@ -1,5 +1,12 @@
 import { mountLazyDashboard } from '../core/dashboardLoader.js';
 
+/**
+ * Memuat Dashboard Supervisor Klien (CLIENT_SUPERVISOR) untuk operasional penempatan work_company.
+ *
+ * @param {HTMLElement} containerEl Kontainer utama <main>.
+ * @param {Document} tplDoc Dokumen template HTML dashboard.
+ * @param {object} uiContext Konteks sesi aktif.
+ */
 export async function mountDashboardClientSupervisor(containerEl, tplDoc, uiContext) {
     await mountLazyDashboard(containerEl, tplDoc, uiContext, {
         roleLabel: 'CLIENT_SUPERVISOR',

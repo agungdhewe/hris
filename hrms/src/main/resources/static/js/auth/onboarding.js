@@ -1,4 +1,10 @@
-import { apiFetch, clearButtonBusy, setButtonBusy, showToast } from '../core/ui.js';
+/**
+ * Pengelola halaman aktivasi akun karyawan baru melalui token undangan (/onboarding).
+ */
+
+import {
+    apiFetch, clearButtonBusy, setButtonBusy, showToast, validateFormInline
+} from '../core/ui.js';
 import { bindPasswordChecklist } from './password-policy.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -30,8 +36,11 @@ async function init() {
 
 formEl.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!isPasswordValid()) {
-        showToast('Password belum memenuhi seluruh syarat keamanan.', 'danger');
+    if (!validateFormInline(formEl, ({ setError }) => {
+        if (!isPasswordValid()) {
+            setError(passwordEl, 'Password belum memenuhi seluruh syarat keamanan di bawah.');
+        }
+    })) {
         return;
     }
     setButtonBusy(submitBtn, 'Mengaktifkan...');
@@ -52,7 +61,7 @@ formEl.addEventListener('submit', async (event) => {
             return;
         }
         window.location.assign(data.redirectUrl || '/login?onboarded=success');
-    } catch (err) {
+    } catch {
         showToast('Koneksi bermasalah. Silakan coba lagi.', 'danger');
         clearButtonBusy(submitBtn);
     }

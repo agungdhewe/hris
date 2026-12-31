@@ -1,4 +1,10 @@
-import { apiFetch, clearButtonBusy, setButtonBusy, showToast } from '../core/ui.js';
+/**
+ * Pengelola halaman setup MFA wajib (enroll) dan verifikasi kode OTP 6 digit (verify).
+ */
+
+import {
+    apiFetch, clearButtonBusy, setButtonBusy, setFieldError, showToast, validateFormInline
+} from '../core/ui.js';
 
 const cardEl = document.querySelector('[data-mfa-mode]');
 const mode = cardEl ? cardEl.dataset.mfaMode : 'verify';
@@ -27,6 +33,13 @@ async function initEnrollment() {
 
 formEl.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!validateFormInline(formEl, ({ setError }) => {
+        if (!/^[0-9]{6}$/.test(codeEl.value.trim())) {
+            setError(codeEl, 'Masukkan 6 digit angka OTP dari aplikasi authenticator.');
+        }
+    })) {
+        return;
+    }
     const endpoint = mode === 'enroll' ? '/api/v1/auth/mfa/enroll/confirm' : '/api/v1/auth/mfa/verify';
     setButtonBusy(submitBtn, 'Memverifikasi...');
     try {
@@ -36,12 +49,14 @@ formEl.addEventListener('submit', async (event) => {
         });
         const data = await resp.json();
         if (!resp.ok) {
+            setFieldError(codeEl, data.message || 'Kode OTP tidak valid.');
+            codeEl.focus();
             showToast(data.message || 'Kode OTP tidak valid.', 'danger');
             clearButtonBusy(submitBtn);
             return;
         }
         window.location.assign(data.redirectUrl || '/');
-    } catch (err) {
+    } catch {
         showToast('Koneksi bermasalah. Silakan coba lagi.', 'danger');
         clearButtonBusy(submitBtn);
     }

@@ -1,7 +1,10 @@
 <template data-tpl="page">
     <section class="menu-section">
         <div class="menu-header">
-            <h1>Manajemen Karyawan</h1>
+            <div>
+                <h1>Manajemen Karyawan</h1>
+                <p class="menu-subtitle">Data personel, hubungan kerja, penempatan &amp; cakupan multi-site</p>
+            </div>
             <div class="menu-actions">
                 <button type="button" class="btn btn-outline" data-action="toggle-filter">
                     Filter <span class="badge badge-neutral" data-slot="filter-count">0</span>
@@ -11,7 +14,7 @@
             </div>
         </div>
 
-        <form data-slot="filter-panel" class="filter-panel" hidden>
+        <form data-slot="filter-panel" class="filter-panel" hidden novalidate>
             <div class="filter-grid">
                 <div class="form-field">
                     <label for="emp-filter-q">Cari Kode / Nama</label>
@@ -34,15 +37,14 @@
             </div>
         </form>
 
-        <div class="table-wrap">
+        <div class="table-wrap table-grid-scroll">
             <table class="data-grid">
                 <thead>
                 <tr>
-                    <th>NIK Karyawan</th>
-                    <th>Nama Lengkap</th>
-                    <th>NIK KTP (Masked)</th>
+                    <th>Karyawan</th>
+                    <th class="d-none d-md-table-cell">NIK KTP (Masked)</th>
+                    <th class="cell-center d-none d-md-table-cell">Akun User</th>
                     <th class="cell-center">Status</th>
-                    <th class="cell-center">Akun User</th>
                 </tr>
                 </thead>
                 <tbody data-slot="rows"></tbody>
@@ -55,107 +57,163 @@
 
 <template data-tpl="row">
     <tr>
-        <td class="text-mono" data-field="employeeCode"></td>
         <td>
             <div class="employee-cell">
                 <span class="avatar avatar-sm" data-slot="avatar"></span>
-                <a href="#" class="grid-view-link" data-action="view" data-field="fullName"></a>
+                <div class="cell-composite">
+                    <span class="cell-code" data-field="employeeCode"></span>
+                    <a href="#" class="grid-view-link" data-action="view" data-field="fullName"></a>
+                </div>
             </div>
         </td>
-        <td class="text-mono" data-field="nikMaskedFormatted"></td>
+        <td class="text-mono d-none d-md-table-cell" data-field="nikMaskedFormatted"></td>
+        <td class="cell-center d-none d-md-table-cell"><span class="badge" data-field="accountStatus"></span></td>
         <td class="cell-center"><span class="badge" data-field="employmentStatus"></span></td>
-        <td class="cell-center"><span class="badge" data-field="accountStatus"></span></td>
     </tr>
 </template>
 
-<template data-tpl="detail-modal">
-    <div class="modal-backdrop">
-        <div class="modal-dialog modal-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="emp-detail-title">
-            <div class="modal-header">
-                <div class="employee-cell">
-                    <span class="avatar avatar-lg" data-slot="detail-avatar"></span>
-                    <div>
-                        <h2 id="emp-detail-title" data-field="fullName"></h2>
-                        <p class="text-muted text-mono" data-field="employeeCode"></p>
-                    </div>
-                </div>
-                <button type="button" class="modal-close" data-action="close-x" aria-label="Tutup dialog">×</button>
+<template data-tpl="view-body">
+    <div class="stack-panel">
+        <div class="profile-summary-head">
+            <span class="avatar avatar-lg" data-slot="detail-avatar"></span>
+            <div>
+                <h2 data-field="fullName"></h2>
+                <p class="text-muted text-mono" data-field="employeeCode"></p>
             </div>
+        </div>
 
-            <div class="modal-body">
-                <div class="detail-grid">
-                    <div class="detail-item">
-                        <span class="detail-label">NIK KTP</span>
-                        <div class="detail-inline-row">
-                            <span class="detail-value text-mono" data-slot="nik-val"></span>
-                            <button type="button" class="btn btn-outline btn-sm" data-action="unmask-nik">Unmask</button>
-                        </div>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-label">Status Karyawan</span>
-                        <div><span class="badge" data-field="employmentStatus"></span></div>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-label">PTKP / Metode Pajak</span>
-                        <span class="detail-value" data-slot="tax-info"></span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-label">Email Pribadi</span>
-                        <span class="detail-value" data-slot="email-val"></span>
-                    </div>
+        <div class="detail-grid">
+            <div class="detail-item">
+                <span class="detail-label">NIK KTP</span>
+                <div class="detail-inline-row">
+                    <span class="detail-value text-mono" data-slot="nik-val"></span>
+                    <button type="button" class="btn btn-outline btn-sm" data-action="unmask-nik">Unmask</button>
                 </div>
             </div>
+            <div class="detail-item">
+                <span class="detail-label">Status &amp; Tipe Kerja</span>
+                <div class="detail-inline-row">
+                    <span class="badge" data-field="employmentStatus"></span>
+                    <span class="text-mono text-muted" data-slot="emp-type-val"></span>
+                </div>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">PTKP / Metode Pajak</span>
+                <span class="detail-value" data-slot="tax-info"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Email Pribadi</span>
+                <span class="detail-value" data-slot="email-val"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Perusahaan Utama</span>
+                <span class="detail-value" data-slot="primary-company-val"></span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-label">Site Utama</span>
+                <span class="detail-value" data-slot="primary-site-val"></span>
+            </div>
+        </div>
 
-            <div class="modal-footer modal-footer-center" data-slot="view-footer" hidden>
-                <button type="button" class="btn btn-primary" data-action="invite-user" hidden>Invite User</button>
+        <div class="detail-item">
+            <span class="detail-label">Allowed Sites (Absensi Multi-Site)</span>
+            <div class="chip-list" data-slot="allowed-sites-chips"></div>
+            <div class="scope-add-row" data-slot="allowed-site-add" hidden>
+                <div data-slot="allowed-site-combo"></div>
+                <button type="button" class="btn btn-outline btn-sm" data-action="add-allowed-site">Tambah Site</button>
+            </div>
+        </div>
+
+        <div class="detail-item">
+            <span class="detail-label">Allowed Companies (Multi-Perusahaan)</span>
+            <div class="chip-list" data-slot="allowed-companies-chips"></div>
+            <div class="scope-add-row" data-slot="allowed-company-add" hidden>
+                <div data-slot="allowed-company-combo"></div>
+                <button type="button" class="btn btn-outline btn-sm" data-action="add-allowed-company">Tambah Perusahaan</button>
             </div>
         </div>
     </div>
 </template>
 
-<template data-tpl="create-modal">
-    <div class="modal-backdrop">
-        <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="emp-create-title">
-            <div class="modal-header">
-                <h2 id="emp-create-title">Tambah Karyawan</h2>
-                <button type="button" class="modal-close" data-action="close-x" aria-label="Tutup dialog">×</button>
-            </div>
-            <form data-form="employee" class="stack-form">
-                <div class="form-field" data-slot="company-wrap">
-                    <label>Perusahaan (Employer)</label>
-                    <div data-slot="company-combo"></div>
-                </div>
-                <div class="form-field" data-slot="site-wrap">
-                    <label>Lokasi Kerja (Site)</label>
-                    <div data-slot="site-combo"></div>
-                </div>
-                <div class="form-field">
-                    <label>Pay Group</label>
-                    <div data-slot="paygroup-combo"></div>
-                </div>
-                <div class="form-field">
-                    <label for="emp-code">Kode Karyawan</label>
-                    <input id="emp-code" name="employeeCode" type="text" required>
-                </div>
-                <div class="form-field">
-                    <label for="emp-name">Nama Lengkap</label>
-                    <input id="emp-name" name="fullName" type="text" required>
-                </div>
-                <div class="form-field">
-                    <label for="emp-nik">NIK KTP</label>
-                    <input id="emp-nik" name="nik" type="text" required>
-                </div>
-                <div class="form-field">
-                    <label for="emp-join">Tanggal Masuk</label>
-                    <input id="emp-join" name="joinDate" type="date" required>
-                </div>
-                <div class="modal-footer modal-footer-split">
-                    <div class="modal-footer-group">
-                        <button type="button" class="btn btn-outline" data-action="cancel">Batal</button>
-                        <button type="submit" class="btn btn-primary" data-action="save">Simpan</button>
-                    </div>
-                </div>
-            </form>
+<template data-tpl="create-form">
+    <form data-form="employee-create" class="form-grid" novalidate>
+        <div class="form-field" data-slot="company-wrap">
+            <label>Perusahaan (Employer)</label>
+            <div data-slot="company-combo"></div>
         </div>
-    </div>
+        <div class="form-field" data-slot="site-wrap">
+            <label>Lokasi Kerja (Site)</label>
+            <div data-slot="site-combo"></div>
+        </div>
+        <div class="form-field">
+            <label>Pay Group</label>
+            <div data-slot="paygroup-combo"></div>
+        </div>
+        <div class="form-field">
+            <label for="emp-type">Tipe Hubungan Kerja</label>
+            <select id="emp-type" name="employmentType" required>
+                <option value="PERMANENT">PERMANENT (PKWTT)</option>
+                <option value="CONTRACT">CONTRACT (PKWT)</option>
+                <option value="PROBATION">PROBATION</option>
+                <option value="INTERNSHIP">INTERNSHIP</option>
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="emp-code">Kode Karyawan</label>
+            <input id="emp-code" name="employeeCode" type="text" maxlength="50" placeholder="mis. EMP-001" required>
+        </div>
+        <div class="form-field">
+            <label for="emp-join">Tanggal Masuk</label>
+            <input id="emp-join" name="joinDate" type="date" required>
+        </div>
+        <div class="form-field form-field-full">
+            <label for="emp-name">Nama Lengkap</label>
+            <input id="emp-name" name="fullName" type="text" maxlength="150" placeholder="Nama lengkap sesuai KTP" required>
+        </div>
+        <div class="form-field">
+            <label for="emp-nik">NIK KTP (16 Digit)</label>
+            <input id="emp-nik" name="nik" type="text" inputmode="numeric" pattern="[0-9]{16}" maxlength="16" placeholder="16 digit NIK" required>
+        </div>
+        <div class="form-field">
+            <label for="emp-email">Email Pribadi (Opsional)</label>
+            <input id="emp-email" name="personalEmail" type="email" maxlength="150" placeholder="nama@email.com">
+        </div>
+    </form>
+</template>
+
+<template data-tpl="edit-assignment-form">
+    <form data-form="employee-assignment" class="form-grid" novalidate>
+        <div class="form-field">
+            <label for="asg-emp-code">Kode Karyawan</label>
+            <input id="asg-emp-code" name="employeeCode" type="text" readonly>
+        </div>
+        <div class="form-field">
+            <label for="asg-emp-name">Nama Lengkap</label>
+            <input id="asg-emp-name" name="fullName" type="text" readonly>
+        </div>
+        <div class="form-field" data-slot="work-company-wrap">
+            <label>Perusahaan Penempatan (Work Company)</label>
+            <div data-slot="work-company-combo"></div>
+        </div>
+        <div class="form-field">
+            <label>Lokasi Kerja (Site)</label>
+            <div data-slot="edit-site-combo"></div>
+        </div>
+        <div class="form-field">
+            <label>Unit Organisasi (Opsional)</label>
+            <div data-slot="edit-unit-combo"></div>
+        </div>
+        <div class="form-field">
+            <label>Jabatan (Opsional)</label>
+            <div data-slot="edit-position-combo"></div>
+        </div>
+        <div class="form-field">
+            <label for="asg-valid-from">Berlaku Efektif Mulai</label>
+            <input id="asg-valid-from" name="validFrom" type="date" required>
+        </div>
+        <div class="form-field">
+            <label for="asg-valid-to">Berlaku Sampai (Opsional)</label>
+            <input id="asg-valid-to" name="validTo" type="date">
+        </div>
+    </form>
 </template>
